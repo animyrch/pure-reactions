@@ -82,7 +82,7 @@ test.describe('Remix fine-tune editing', () => {
     await expect(page.getByRole('button', { name: 'Enable fine-tune mode' })).toHaveCount(0);
     await expect(page.getByText('Fine-tune editing needs a computer.')).toBeVisible();
     await expect(page.getByLabel('Reaction video URL or ID')).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'View Live Page' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Return to reaction page' })).toBeVisible();
   });
 
   test('places saved cues by original time across the original length', async ({ page }) => {
