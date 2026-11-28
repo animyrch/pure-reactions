@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Mobile reaction screens</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --surface: #15181f;
+    --elev: #1c2029;
+    --text: #f5f7fa;
+    --secondary: #c7cbd7;
+    --muted: #8d93a3;
+    --border: #242833;
+    --border-strong: #323845;
+    --accent: #5cb2ff;
+    --coral: #ff8b6c;
+    --gold: #ffd27a;
+    --green: #4ecf9f;
+    --violet: #c4b5fd;
+    --slate-950: #020617;
+    --slate-900: #0f172a;
+    --slate-800: #1e293b;
+    --slate-400: #94a3b8;
+    --slate-300: #cbd5e1;
+    --slate-100: #f1f5f9;
+    --blue: #60a5fa;
+    --blue-soft: rgba(59, 130, 246, 0.12);
+    --emerald: #34d399;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #07080c; }
+  body {
+    font-family: "Liberation Sans", "Nimbus Sans", sans-serif;
+    color: var(--text);
+  }
+  .board {
+    display: flex;
+    gap: 28px;
+    padding: 28px;
+    width: max-content;
+  }
+  .shot { width: 390px; }
+  .shot figcaption {
+    margin: 10px 4px 0;
+    font-size: 13px;
+    letter-spacing: 0.01em;
+    color: #9aa3b5;
+  }
+  .shot strong { color: #f5f7fa; font-weight: 650; }
+  .phone {
+    width: 390px;
+    height: 844px;
+    overflow: hidden;
+    border-radius: 28px;
+    border: 1px solid #2a3142;
+    position: relative;
+    box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+
+  /* shared bits */
+  .video {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16/9;
+    border-radius: 22px;
+    overflow: hidden;
+    background:
+      radial-gradient(120px 80px at 70% 42%, rgba(255,210,122,.35), transparent 70%),
+      radial-gradient(180px 120px at 30% 70%, rgba(92,178,255,.18), transparent 70%),
+      linear-gradient(160deg, #1a120c 0%, #0c1018 46%, #070b12 100%);
+  }
+  .video .scene {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(to top, rgba(2,6,14,.72), transparent 42%),
+      repeating-linear-gradient(90deg, transparent 0 46px, rgba(255,255,255,.025) 46px 47px);
+  }
+  .video .horizon {
+    position: absolute; left: 8%; right: 8%; top: 46%;
+    height: 1px; background: rgba(255,210,122,.35);
+  }
+  .video .title {
+    position: absolute; left: 14px; bottom: 12px;
+    font-size: 12px; font-weight: 650; color: #fff;
+    text-shadow: 0 1px 8px #000;
+  }
+  .video .title span { display: block; font-weight: 500; font-size: 10px; color: #d5dbe8; margin-top: 2px; }
+  .cam {
+    position: absolute; right: 10px; bottom: 10px;
+    width: 72px; height: 96px; border-radius: 14px;
+    border: 2px solid rgba(255,255,255,.85);
+    background:
+      radial-gradient(circle at 50% 38%, #f0c7a8 0 16px, transparent 17px),
+      linear-gradient(#3a4258, #1b2130);
+    box-shadow: 0 8px 18px rgba(0,0,0,.45);
+  }
+  .cam i {
+    position: absolute; left: 0; right: 0; bottom: 6px;
+    text-align: center; font-style: normal; font-size: 9px; color: #fff;
+  }
+  .live {
+    position: absolute; top: 10px; left: 10px;
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(0,0,0,.55); color: #fff;
+    border-radius: 999px; padding: 4px 8px; font-size: 10px; font-weight: 700;
+    letter-spacing: .08em;
+  }
+  .live b { width: 7px; height: 7px; border-radius: 99px; background: #ff5d6c; display: block; }
+
+  /* RECORDER */
+  .rec { background: var(--slate-950); color: var(--slate-100); padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 12px; height: 100%; }
+  .eyebrow { font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: #64748b; margin: 0; }
+  .rec h1 { margin: 4px 0 0; font-size: 18px; font-weight: 680; letter-spacing: -0.02em; }
+  .by { margin: 2px 0 0; font-size: 11px; color: #475569; letter-spacing: .18em; text-transform: uppercase; }
+  .share {
+    margin-top: 10px; align-self: flex-start;
+    border: 1px solid rgba(59,130,246,.5); background: rgba(59,130,246,.12);
+    color: #bfdbfe; border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 700;
+  }
+  .scrub, .note, .card, .sheet, .acc {
+    border: 1px solid rgba(15,23,42,.9);
+    background: rgba(15,23,42,.55);
+    border-radius: 22px;
+  }
+  .scrub { padding: 12px 14px 14px; }
+  .times { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+  .rail { margin-top: 10px; height: 28px; display: flex; align-items: center; }
+  .rail .track { position: relative; height: 6px; width: 100%; border-radius: 99px; background: #1e293b; }
+  .rail .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 34%; border-radius: 99px; background: #60a5fa; }
+  .rail .thumb {
+    position: absolute; left: 34%; top: 50%; width: 22px; height: 22px; border-radius: 99px;
+    background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 6px rgba(96,165,250,.18);
+  }
+  .note { padding: 12px 14px; color: #cbd5e1; font-size: 13px; line-height: 1.35; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .act {
+    min-height: 52px; border-radius: 18px; border: 1px solid rgba(15,23,42,.9);
+    background: rgba(15,23,42,.45); color: #e2e8f0;
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; text-align: left;
+  }
+  .act .ic {
+    width: 32px; height: 32px; border-radius: 99px; background: rgba(2,6,23,.7);
+    display: grid; place-items: center; flex: none; font-size: 13px;
+  }
+  .act b { font-size: 13px; font-weight: 700; line-height: 1.15; }
+  .act.on { border-color: rgba(16,185,129,.7); background: rgba(16,185,129,.12); color: #d1fae5; }
+  .act.accent { border-color: rgba(59,130,246,.6); background: rgba(59,130,246,.12); color: #dbeafe; }
+  .act.off { color: #64748b; }
+  .card { padding: 12px 14px; }
+  .card .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .card .k { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #64748b; }
+  .card .v { font-size: 14px; font-weight: 700; }
+  .chips { display: flex; gap: 6px; margin-top: 8px; }
+  .chips span { font-size: 11px; color: #64748b; border-radius: 99px; padding: 3px 7px; }
+  .chips .now { background: #1e293b; color: #e2e8f0; }
+
+  /* THEATER */
+  .theater { background: #000; height: 100%; display: flex; flex-direction: column; }
+  .theater .stage {
+    flex: 1; position: relative; min-height: 0;
+    display: flex; align-items: flex-start; background: #000;
+  }
+  .theater .stage .video { width: 100%; height: auto; aspect-ratio: 16/9; border-radius: 0; }
+  .theater .top { position: absolute; top: 12px; right: 12px; z-index: 2; }
+  .exit {
+    border: 0; background: rgba(0,0,0,.62); color: #fff; border-radius: 999px;
+    padding: 8px 12px; font-size: 12px; font-weight: 700;
+  }
+  .dock {
+    background: #020617; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 8px;
+  }
+
+  /* EDITOR */
+  .ed { background: var(--bg); height: 100%; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ed-head { display: flex; align-items: center; justify-content: space-between; }
+  .ed-head h1 { margin: 0; font-size: 20px; font-weight: 680; }
+  .ghost {
+    border: 1px solid var(--border-strong); background: transparent; color: var(--secondary);
+    border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 650;
+  }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); border-radius: 9px; height: 36px; font-size: 13px; font-weight: 700; }
+  .seg .on { background: var(--elev); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .transport {
+    position: absolute; left: 10px; right: 10px; bottom: 8px;
+    display: flex; align-items: center; gap: 8px; color: #fff; font-size: 11px;
+  }
+  .play {
+    width: 28px; height: 28px; border-radius: 99px; background: rgba(0,0,0,.55);
+    display: grid; place-items: center; font-size: 11px;
+  }
+  .acc { background: rgba(21,24,31,.9); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .acc h2 { margin: 0; display: flex; align-items: center; gap: 8px; padding: 12px; font-size: 14px; }
+  .acc h2 span { flex: 1; }
+  .acc .body { padding: 0 12px 12px; }
+  .acc p { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .field {
+    height: 36px; border-radius: 10px; border: 1px solid var(--border); background: rgba(15,17,21,.8);
+    display: flex; align-items: center; padding: 0 10px; color: var(--secondary); font-size: 12px;
+  }
+  .loaded {
+    margin-top: 8px; display: flex; gap: 8px; align-items: center;
+    border: 1px solid var(--border); background: rgba(15,17,21,.45); border-radius: 10px; padding: 6px;
+  }
+  .thumb {
+    width: 56px; height: 40px; border-radius: 4px; flex: none;
+    background: linear-gradient(135deg, #3a2a18, #121820 60%, #1d3a52);
+  }
+  .loaded b { display: block; font-size: 13px; }
+  .loaded small { color: var(--muted); font-size: 11px; }
+  .ok { margin-left: auto; color: var(--green); font-size: 11px; font-weight: 700; }
+  .acc.shut h2 { color: var(--text); }
+
+  /* TIMELINE */
+  .tl-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .tl-head p { margin: 0; font-size: 14px; font-weight: 700; }
+  .tl-head time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .hint { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+  .zooms { display: flex; gap: 6px; }
+  .zooms button, .stack button, .close {
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    border-radius: 10px; height: 36px; padding: 0 10px; font-size: 12px; font-weight: 700;
+  }
+  .zooms button { flex: 1; }
+  .track { display: flex; flex-direction: column; gap: 4px; }
+  .track .lab { font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+  .lane { position: relative; height: 36px; }
+  .lane .bar { position: absolute; left: 0; right: 0; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 99px; }
+  .mark {
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    width: 28px; height: 28px; border-radius: 99px;
+    display: grid; place-items: center; font-size: 10px; font-weight: 800;
+    box-shadow: 0 0 0 8px transparent;
+  }
+  .ph {
+    position: absolute; left: 42%; top: -2px; transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 10px solid var(--accent);
+  }
+  .lanes { position: relative; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; }
+  .ph-line {
+    position: absolute; left: 42%; top: 16px; bottom: 0; width: 2px;
+    background: var(--accent); transform: translateX(-1px); z-index: 4;
+    pointer-events: none;
+  }
+  .pan { height: 22px; border-radius: 99px; background: #1a1e28; position: relative; margin-top: 4px; }
+  .pan i { position: absolute; left: 18%; width: 46%; top: 4px; bottom: 4px; border-radius: 99px; background: #3a4256; }
+
+  /* SHEET */
+  .dim { position: absolute; left: 0; right: 0; top: 250px; bottom: 0; background: rgba(0,0,0,.28); }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: #12151c; border-radius: 18px 18px 0 0;
+    border-top: 1px solid var(--border-strong);
+    padding: 10px 16px 22px;
+    box-shadow: 0 -18px 40px rgba(0,0,0,.4);
+  }
+  .grab { width: 36px; height: 4px; border-radius: 99px; background: #3a4254; margin: 0 auto 10px; }
+  .sheet-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .sheet-h b { font-size: 14px; }
+  .close { height: 32px; }
+  .pair { display: flex; justify-content: space-between; align-items: end; margin-bottom: 10px; }
+  .pair span { color: var(--muted); font-size: 12px; }
+  .nums { display: flex; gap: 8px; }
+  .num {
+    width: 76px; height: 44px; border-radius: 10px; border: 1px solid var(--border-strong);
+    background: var(--surface); display: flex; align-items: center; justify-content: flex-end;
+    padding: 0 8px; font-variant-numeric: tabular-nums; font-size: 16px;
+  }
+  .num em { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 4px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .stack button { height: 44px; width: 100%; }
+  .stack .primary { background: rgba(92,178,255,.14); border-color: rgba(92,178,255,.55); color: #d7ecff; }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <figure class="shot" id="recorder">
+    <div class="phone">
+      <div class="rec">
+        <header>
+          <p class="eyebrow">Now recording</p>
+          <h1>The Long Night</h1>
+          <p class="by">Original by Northline</p>
+          <button class="share">Share session</button>
+        </header>
+        <div class="video" aria-hidden="true">
+          <div class="scene"></div>
+          <div class="horizon"></div>
+          <div class="live"><b></b> REC 04:12</div>
+          <div class="title">The Long Night<span>Original · YouTube</span></div>
+          <div class="cam"><i>You</i></div>
+        </div>
+        <div class="scrub">
+          <div class="times"><span>4:12</span><span>12:40</span></div>
+          <div class="rail"><div class="track"><div class="fill"></div><div class="thumb"></div></div></div>
+        </div>
+        <p class="note">Pause the video when you want to talk. On a phone, Focus React mutes the original while you record. The saved cue still ducks it to 20% for viewers.</p>
+        <div class="actions">
+          <div class="act off"><div class="ic">●</div><b>Start Reaction</b></div>
+          <div class="act accent"><div class="ic">▶</div><b>Start Video</b></div>
+          <div class="act on"><div class="ic">◎</div><b>Focus React</b></div>
+          <div class="act"><div class="ic">❚❚</div><b>Pause Video</b></div>
+          <div class="act"><div class="ic">⛶</div><b>Theater</b></div>
+          <div class="act"><div class="ic">✓</div><b>Finish Reaction</b></div>
+        </div>
+        <div class="card">
+          <div class="row"><div><div class="k">Volume</div><div class="v">72%</div></div><span class="k">0–100</span></div>
+          <div class="rail"><div class="track"><div class="fill" style="width:72%"></div><div class="thumb" style="left:72%"></div></div></div>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Recorder.</strong> Compact actions, fat scrubber, Focus React on.</figcaption>
+  </figure>
+
+  <figure class="shot" id="theater">
+    <div class="phone">
+      <div class="theater">
+        <div class="stage">
+          <div class="video">
+            <div class="scene"></div>
+            <div class="horizon"></div>
+            <div class="live"><b></b> REC 04:12</div>
+            <div class="title">The Long Night<span>Theater · original muted</span></div>
+            <div class="cam"><i>You</i></div>
+          </div>
+          <div class="top"><button class="exit">Exit theater</button></div>
+        </div>
+        <div class="dock">
+          <div class="times"><span>4:12</span><span>12:40</span></div>
+          <div class="rail"><div class="track"><div class="fill"></div><div class="thumb"></div></div></div>
+          <div class="actions">
+            <div class="act off"><div class="ic">●</div><b>Start Reaction</b></div>
+            <div class="act accent"><div class="ic">▶</div><b>Start Video</b></div>
+            <div class="act on"><div class="ic">◎</div><b>Focus React</b></div>
+            <div class="act"><div class="ic">❚❚</div><b>Pause Video</b></div>
+            <div class="act accent"><div class="ic">✕</div><b>Exit theater</b></div>
+            <div class="act"><div class="ic">✓</div><b>Finish</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Theater.</strong> Used when the phone refuses fullscreen.</figcaption>
+  </figure>
+
+  <figure class="shot" id="settings">
+    <div class="phone">
+      <div class="ed">
+        <div class="ed-head">
+          <h1>Edit Reaction</h1>
+          <button class="ghost">View live</button>
+        </div>
+        <div class="seg" role="tablist">
+          <button class="on">Settings</button>
+          <button>Fine-tune</button>
+        </div>
+        <div class="video">
+          <div class="scene"></div>
+          <div class="horizon"></div>
+          <div class="cam"><i>You</i></div>
+          <div class="transport"><div class="play">▶</div><span>1:23 / 12:40</span></div>
+        </div>
+        <section class="acc">
+          <h2>⎘ <span>1. Reaction video source</span> ⌄</h2>
+          <div class="body">
+            <p>Link your YouTube reaction video so we can load it in the editor.</p>
+            <div class="field">youtube.com/watch?v=northline</div>
+            <div class="loaded">
+              <div class="thumb"></div>
+              <div><b>The Long Night — react</b><small>6:02 · YouTube</small></div>
+              <div class="ok">Loaded</div>
+            </div>
+          </div>
+        </section>
+        <section class="acc shut"><h2>◷ <span>2. Timing</span> ›</h2></section>
+        <section class="acc shut"><h2>♪ <span>3. Audio</span> ›</h2></section>
+        <section class="acc shut"><h2>▣ <span>4. Layout</span> ›</h2></section>
+      </div>
+    </div>
+    <figcaption><strong>Editor, settings.</strong> 16:9 player. No half-screen squeeze.</figcaption>
+  </figure>
+
+  <figure class="shot" id="finetune">
+    <div class="phone">
+      <div class="ed">
+        <div class="ed-head">
+          <h1>Edit Reaction</h1>
+          <button class="ghost">View live</button>
+        </div>
+        <div class="seg">
+          <button>Settings</button>
+          <button class="on">Fine-tune</button>
+        </div>
+        <div class="video" style="border-radius:16px">
+          <div class="scene"></div>
+          <div class="cam" style="width:54px;height:72px"><i>You</i></div>
+          <div class="transport"><div class="play">▶</div><span>1:23 / 12:40</span></div>
+        </div>
+        <div>
+          <div class="tl-head">
+            <p>Live reaction timeline</p>
+            <time>1:23</time>
+          </div>
+          <p class="hint">Tap a track to add a cue</p>
+        </div>
+        <div class="zooms">
+          <button>Zoom in</button>
+          <button>Zoom out</button>
+          <button>Reset</button>
+        </div>
+        <div class="lanes">
+          <div class="ph"></div>
+          <div class="ph-line"></div>
+          <div class="track">
+            <div class="lab" style="color:var(--accent)">Original video</div>
+            <div class="lane"><div class="bar" style="background:rgba(92,178,255,.35)"></div>
+              <div class="mark" style="left:28%;background:#123048;color:var(--accent)">❚❚</div>
+              <div class="mark" style="left:62%;background:#123048;color:var(--accent)">▶</div>
+            </div>
+          </div>
+          <div class="track">
+            <div class="lab" style="color:var(--coral)">Playback speed</div>
+            <div class="lane"><div class="bar" style="background:rgba(255,139,108,.35)"></div>
+              <div class="mark" style="left:8%;background:#2a1714;color:var(--coral);width:36px">1×</div>
+              <div class="mark" style="left:48%;background:#2a1714;color:var(--coral);width:44px">1.25</div>
+            </div>
+          </div>
+          <div class="track">
+            <div class="lab" style="color:var(--gold)">Volume original</div>
+            <div class="lane"><div class="bar" style="background:rgba(255,210,122,.4)"></div>
+              <div class="mark" style="left:8%;background:#2a220f;color:var(--gold);width:36px">100</div>
+              <div class="mark" style="left:42%;background:#2a220f;color:var(--gold);width:32px">20</div>
+            </div>
+          </div>
+          <div class="track">
+            <div class="lab" style="color:var(--green)">Volume reaction</div>
+            <div class="lane"><div class="bar" style="background:rgba(78,207,159,.35)"></div>
+              <div class="mark" style="left:42%;background:#10241c;color:var(--green);width:36px">100</div>
+            </div>
+          </div>
+          <div class="track">
+            <div class="lab" style="color:var(--violet)">Overlay</div>
+            <div class="lane"><div class="bar" style="background:rgba(196,181,253,.35)"></div>
+              <div class="mark" style="left:70%;background:#221c33;color:var(--violet)">◉</div>
+            </div>
+          </div>
+        </div>
+        <div class="pan" aria-hidden="true"><i></i></div>
+      </div>
+    </div>
+    <figcaption><strong>Fine-tune.</strong> Labels above the rails. Zoom is buttons, not a drag.</figcaption>
+  </figure>
+
+  <figure class="shot" id="sheet">
+    <div class="phone">
+      <div class="ed">
+        <div class="ed-head">
+          <h1>Edit Reaction</h1>
+          <button class="ghost">View live</button>
+        </div>
+        <div class="seg">
+          <button>Settings</button>
+          <button class="on">Fine-tune</button>
+        </div>
+        <div class="video" style="border-radius:16px">
+          <div class="scene"></div>
+          <div class="cam" style="width:54px;height:72px"><i>You</i></div>
+          <div class="transport"><div class="play">❚❚</div><span>1:23 / 12:40</span></div>
+        </div>
+        <div class="tl-head">
+          <p>Live reaction timeline</p>
+          <time>1:23</time>
+        </div>
+        <div class="lanes">
+          <div class="ph"></div>
+          <div class="ph-line"></div>
+          <div class="track">
+            <div class="lab" style="color:var(--accent)">Original video</div>
+            <div class="lane"><div class="bar" style="background:rgba(92,178,255,.35)"></div>
+              <div class="mark" style="left:42%;background:#123048;color:#fff;box-shadow:0 0 0 2px #f5f7fa">+</div>
+            </div>
+          </div>
+          <div class="track">
+            <div class="lab" style="color:var(--coral)">Playback speed</div>
+            <div class="lane"><div class="bar" style="background:rgba(255,139,108,.35)"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sheet-h"><b>New cue</b><button class="close">Close</button></div>
+        <div class="pair"><span>Pause at</span><div class="nums"><div class="num">1<em>min</em></div><div class="num">23.0<em>sec</em></div></div></div>
+        <div class="pair"><span>Original at</span><div class="nums"><div class="num">4<em>min</em></div><div class="num">12.0<em>sec</em></div></div></div>
+        <div class="stack">
+          <button>Play original here</button>
+          <button class="primary">Pause original here</button>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Cue sheet.</strong> Same fields as desktop, pinned to the bottom.</figcaption>
+  </figure>
+
+</div>
+</body>
+</html>

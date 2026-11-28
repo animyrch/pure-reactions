@@ -17,6 +17,42 @@ A creator on a phone can do the whole job that already works on a computer:
 
 Desktop mouse behavior stays. This is not a second editor.
 
+## Screens
+
+These are the phone layouts the packages produce. They use the app's colors (recorder stays slate and blue; the editor stays `#0f1115` / `#5cb2ff`). They are not a new visual language. Source for the mockups: [mobile-screens/mockups.html](mobile-screens/mockups.html).
+
+![All five phone screens](mobile-screens/board.png)
+
+### Recorder — package 5
+
+![Recorder on a phone](mobile-screens/01-recorder.png)
+
+While a take is running. Descriptions and keyboard chips are gone. Focus React is the active control and the original player is muted. The scrubber and volume slider are tall enough to grab. The note no longer says fine-tune needs a computer.
+
+### Theater — package 5
+
+![Theater layout](mobile-screens/02-theater.png)
+
+What fullscreen becomes when the phone rejects the Fullscreen API. The 16:9 player sits at the top, the scrubber and the same actions pin to the bottom, and Exit theater returns the page. Focus React still shows as on.
+
+### Editor, settings — package 2
+
+![Editor settings](mobile-screens/03-editor-settings.png)
+
+Settings is the selected side of the switch. The player is 16:9, not half the screen. General sections stack under it and the page scrolls. View live leaves the editor.
+
+### Fine-tune — package 3
+
+![Fine-tune timeline](mobile-screens/04-fine-tune.png)
+
+Fine-tune is the selected side. Track names sit above the rails, not in a side column. The playhead is a line through every track. Zoom in, Zoom out, and Reset replace drag-to-zoom. Markers are big enough to tap. The bar under the tracks pans once you are zoomed in.
+
+### Cue sheet — package 4
+
+![Cue bottom sheet](mobile-screens/05-cue-sheet.png)
+
+A tap on Original video opens this sheet. The time you tapped is filled in. Play and Pause are full-width. Close writes nothing. The timeline stays visible above the sheet.
+
 ## Already done on `mobile-create-reaction`
 
 Do not redo or revert this.
@@ -357,3 +393,4 @@ A phone user, signed in, can:
 - Still use general settings and View Live Page.
 
 A desktop user sees no change in drag-to-zoom, the inline cue form, the 50dvh fine-tune stage, or Focus React volume (no forced mute).
+
