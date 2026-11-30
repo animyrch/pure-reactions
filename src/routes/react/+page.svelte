@@ -265,7 +265,9 @@
     };
 
     afterNavigate((navigation) => {
-        if (navigation.type === 'popstate') {
+        // Back/forward restores its own scroll position. SvelteKit positions a
+        // URL fragment before this callback; pinning here would replace it.
+        if (navigation.type === 'popstate' || navigation.to?.url?.hash) {
             return;
         }
 
