@@ -15,8 +15,10 @@
     assessReactionSlice,
     assessSourceReaction,
     buildMomentSliceDocument,
+    createdMomentIdForRetry,
     existingMomentOptionLabel,
     formatAnchorClock,
+    newMomentDraftKey,
     originalVideoUrlFromReaction,
     readSliceBounds,
     resolveMomentTarget,
@@ -42,6 +44,7 @@
   let errorMessage = '';
   let momentsMessage = '';
   let momentsRequest = 0;
+  let createdMoment = null;
 
   const fieldClass = 'w-full rounded-2xl border border-border-strong/50 bg-surface/80 px-4 py-3 text-text-primary';
 
@@ -89,10 +92,11 @@
       }
     } catch (error) {
       console.error('Failed to load moments for the original video', error);
+      if (request !== momentsRequest) return;
       momentsMessage = 'Could not check existing moments. You can still set a new anchor time.';
       momentChoice = 'new';
     } finally {
-      loadingMoments = false;
+      if (request === momentsRequest) loadingMoments = false;
     }
   };
 
@@ -138,6 +142,16 @@
       })
     : null;
   $: anchorClock = target.ok ? formatAnchorClock(target.momentTimeSeconds) : '';
+  $: if (createdMoment && createdMoment.draftKey !== newMomentDraftKey({
+    reactionId: reaction?.id || '',
+    mode: target.mode,
+    momentId: target.momentId,
+    title,
+    anchorInput,
+    tagsInput
+  })) {
+    createdMoment = null;
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -165,43 +179,72 @@
       return;
     }
 
+    const submittedReaction = reaction;
+    const submittedTarget = target;
+    const submittedBounds = bounds;
+    const submittedTagsInput = tagsInput;
+    const submittedDraftKey = newMomentDraftKey({
+      reactionId: submittedReaction?.id || '',
+      mode: submittedTarget.mode,
+      momentId: submittedTarget.momentId,
+      title,
+      anchorInput,
+      tagsInput: submittedTagsInput
+    });
+    const submittedUserId = user.uid;
+    const submittedDisplayName = user.displayName || '';
+
     isSubmitting = true;
     try {
-      let momentId = target.momentId;
-      if (target.mode === 'new') {
-        const tags = tagsInput.split(',').map((tag) => tag.trim()).filter(Boolean);
-        const data = reaction.data || {};
-        const created = await createMomentWithSlug({
-          title: target.title,
-          originalVideoId: data.originalVideoId,
-          originalVideoPlatform: data.originalVideoPlatform,
-          originalVideoUrl: target.originalVideoUrl,
-          originalVideoTitle: data.originalVideoTitle,
-          originalVideoAuthor: data.originalVideoAuthor,
-          originalVideoAuthorHandle: data.originalVideoAuthorHandle,
-          originalVideoAuthorUrl: data.originalVideoAuthorUrl,
-          originalVideoDescription: data.originalVideoDescription,
-          originalVideoThumbnailUrl: data.originalVideoThumbnailUrl,
-          originalVideoThumbnailWidth: data.originalVideoThumbnailWidth,
-          originalVideoThumbnailHeight: data.originalVideoThumbnailHeight,
-          momentTimeSeconds: target.momentTimeSeconds,
-          tags,
-          creatorId: user.uid,
-          creatorDisplayName: user.displayName || ''
-        });
-        momentId = created.momentId;
+      let momentId = submittedTarget.momentId;
+      if (submittedTarget.mode === 'new') {
+        const reusedMomentId = createdMomentIdForRetry(createdMoment, submittedDraftKey);
+        if (reusedMomentId) {
+          momentId = reusedMomentId;
+        } else {
+          const tags = submittedTagsInput.split(',').map((tag) => tag.trim()).filter(Boolean);
+          const data = submittedReaction.data || {};
+          const created = await createMomentWithSlug({
+            title: submittedTarget.title,
+            originalVideoId: data.originalVideoId,
+            originalVideoPlatform: data.originalVideoPlatform,
+            originalVideoUrl: submittedTarget.originalVideoUrl,
+            originalVideoTitle: data.originalVideoTitle,
+            originalVideoAuthor: data.originalVideoAuthor,
+            originalVideoAuthorHandle: data.originalVideoAuthorHandle,
+            originalVideoAuthorUrl: data.originalVideoAuthorUrl,
+            originalVideoDescription: data.originalVideoDescription,
+            originalVideoThumbnailUrl: data.originalVideoThumbnailUrl,
+            originalVideoThumbnailWidth: data.originalVideoThumbnailWidth,
+            originalVideoThumbnailHeight: data.originalVideoThumbnailHeight,
+            momentTimeSeconds: submittedTarget.momentTimeSeconds,
+            tags,
+            creatorId: submittedUserId,
+            creatorDisplayName: submittedDisplayName
+          });
+          momentId = created.momentId;
+          if (momentId) {
+            createdMoment = { momentId, draftKey: submittedDraftKey };
+          }
+        }
       }
 
-      const sliceId = await createPublishedMomentSlice(buildMomentSliceDocument(reaction, {
+      const sliceId = await createPublishedMomentSlice(buildMomentSliceDocument(submittedReaction, {
         momentId,
-        momentTimeSeconds: target.momentTimeSeconds,
-        offsetStartTime: bounds.offsetStartTime,
-        reactionFinishTime: bounds.reactionFinishTime,
-        userId: user.uid,
-        reactorDisplayName: user.displayName || ''
+        momentTimeSeconds: submittedTarget.momentTimeSeconds,
+        offsetStartTime: submittedBounds.offsetStartTime,
+        reactionFinishTime: submittedBounds.reactionFinishTime,
+        userId: submittedUserId,
+        reactorDisplayName: submittedDisplayName
       }));
-      if (!sliceId) return;
+      if (!sliceId) {
+        errorMessage = submittedTarget.mode === 'new'
+          ? 'The moment was created, but the reaction was not published. Submit again to publish it on that moment.'
+          : 'The moment reaction was not published.';
+        return;
+      }
 
+      createdMoment = null;
       showToast('Moment reaction published.', TOASTS.SUCCESS);
       await goto(buildMomentReactionPath(momentId, sliceId));
     } catch (error) {

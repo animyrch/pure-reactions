@@ -11,10 +11,8 @@
   const load = async (id) => {
     const serial = ++requestSerial;
     const trimmed = typeof id === 'string' ? id.trim() : '';
-    if (!browser || !trimmed) {
-      href = '';
-      return;
-    }
+    href = '';
+    if (!browser || !trimmed) return;
     const reaction = await getReaction(trimmed);
     if (serial !== requestSerial) return;
     href = shouldShowFullReactionLink(reaction) ? fullReactionPath(reaction.id) : '';

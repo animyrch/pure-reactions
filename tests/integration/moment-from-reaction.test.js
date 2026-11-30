@@ -6,7 +6,9 @@ import {
   buildCreateMomentPath,
   buildMomentSliceDocument,
   canOfferCreateMoment,
+  createdMomentIdForRetry,
   existingMomentOptionLabel,
+  newMomentDraftKey,
   readSliceBounds,
   resolveMomentTarget,
   shouldShowFullReactionLink,
@@ -115,6 +117,41 @@ describe('creating a moment from a reaction', () => {
       reactionFinishTime: 70
     });
     expect(long.ok).toBe(false);
+  });
+
+  it('reuses a created moment until a new-moment field or the target changes', () => {
+    const fields = {
+      reactionId: 'full-reaction',
+      mode: 'new',
+      title: 'New hit',
+      anchorInput: '40',
+      tagsInput: 'live, metal'
+    };
+    const draftKey = newMomentDraftKey(fields);
+    const created = { momentId: 'moment-1', draftKey };
+
+    expect(createdMomentIdForRetry(created, draftKey)).toBe('moment-1');
+    expect(createdMomentIdForRetry(created, newMomentDraftKey({ ...fields, title: ' New hit ' }))).toBe('moment-1');
+    expect(createdMomentIdForRetry(created, newMomentDraftKey({ ...fields, title: 'Other hit' }))).toBe('');
+    expect(createdMomentIdForRetry(created, newMomentDraftKey({ ...fields, anchorInput: '41' }))).toBe('');
+    expect(createdMomentIdForRetry(created, newMomentDraftKey({ ...fields, tagsInput: 'live, acoustic' }))).toBe('');
+    expect(createdMomentIdForRetry(created, newMomentDraftKey({ ...fields, reactionId: 'other-reaction' }))).toBe('');
+    expect(createdMomentIdForRetry(created, newMomentDraftKey({
+      ...fields,
+      mode: 'existing',
+      momentId: 'earlier'
+    }))).toBe('');
+    expect(newMomentDraftKey({
+      reactionId: 'full-reaction',
+      mode: 'existing',
+      momentId: 'earlier'
+    })).not.toBe(newMomentDraftKey({
+      reactionId: 'full-reaction',
+      mode: 'existing',
+      momentId: 'later'
+    }));
+    expect(createdMomentIdForRetry(null, draftKey)).toBe('');
+    expect(createdMomentIdForRetry({ momentId: 'moment-1', draftKey: 'other' }, draftKey)).toBe('');
   });
 
   it('offers create moment from the owner reaction page and links each slice to its full reaction', () => {

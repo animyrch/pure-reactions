@@ -160,6 +160,32 @@ export const resolveMomentTarget = ({
   };
 };
 
+/**
+ * Identity of a new moment on the form. Slice bounds are left out so a retry
+ * can change the reaction window and still publish onto the moment already created.
+ */
+export const newMomentDraftKey = ({
+  reactionId = '',
+  mode = '',
+  momentId = '',
+  title = '',
+  anchorInput = '',
+  tagsInput = ''
+} = {}) => JSON.stringify([
+  String(reactionId ?? ''),
+  String(mode ?? ''),
+  mode === 'new' ? '' : String(momentId ?? ''),
+  String(title ?? '').trim(),
+  String(anchorInput ?? '').trim(),
+  String(tagsInput ?? '').trim()
+]);
+
+/** Moment id from the last create, only while the new-moment draft is unchanged. */
+export const createdMomentIdForRetry = (created, draftKey) => {
+  if (!created || created.draftKey !== draftKey) return '';
+  return trimmed(created.momentId);
+};
+
 export const readSliceBounds = (start, end) => {
   if (typeof start === 'string' && start.trim() === '') {
     return { ok: false, error: 'Enter the reaction start time.' };
