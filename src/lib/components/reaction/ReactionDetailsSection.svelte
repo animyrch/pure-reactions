@@ -14,6 +14,7 @@
   export let playlistDocument = null;
   export let playlistDocumentId = "";
   export let onPlaylistSelect = null;
+  export let sourceReactionId = '';
 
   let hasOtherReactions = false;
 
@@ -51,6 +52,7 @@
         reactorId={reactionState?.reactorId}
         reactorDisplayName={reactionState?.reactorDisplayName}
         remixMode={isRemix}
+        {sourceReactionId}
       />
       <div class="mt-3 sm:mt-4">
         <AttributionBlock

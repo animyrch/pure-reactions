@@ -113,13 +113,28 @@ function reactionAction(page, name) {
 }
 
 async function openAppMenu(page) {
+	await page.evaluate(() => window.scrollTo(0, 0));
 	const desktop = page.getByRole('button', { name: 'Menu', exact: true });
 	const menu = (await desktop.isVisible())
 		? desktop
 		: page.getByRole('button', { name: 'Toggle menu' });
-	if ((await menu.getAttribute('aria-expanded')) !== 'true') {
+	if ((await menu.getAttribute('aria-expanded')) === 'true') return;
+	// ArrowDown only opens the desktop menu. A retried click toggles it shut.
+	if ((await menu.getAttribute('aria-label')) === 'Menu') {
+		await menu.focus();
+		await menu.press('ArrowDown');
+	} else {
 		await menu.click();
 	}
+	await expect(menu).toHaveAttribute('aria-expanded', 'true');
+}
+
+async function clickAndWaitForReload(page, locator) {
+	const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame());
+	await locator.click();
+	await reloaded;
+	await page.waitForFunction(() => document.documentElement.dataset.hydrated === 'true');
+	await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 async function openPublishMenu(page) {
@@ -183,9 +198,9 @@ test('publishing asks for a public name when it still matches the mailbox', asyn
 	await nameDialog.getByLabel('Display name').fill(mailbox.toUpperCase());
 	await expect(nameDialog.getByRole('button', { name: 'Save and publish' })).toBeDisabled();
 	await nameDialog.getByLabel('Display name').fill(chosenName);
-	await nameDialog.getByRole('button', { name: 'Save and publish' }).click();
+	await clickAndWaitForReload(page, nameDialog.getByRole('button', { name: 'Save and publish' }));
 
-	await expect(nameDialog).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Choose a public name' })).toHaveCount(0);
 	await expect.poll(async () => (await readDoc(reactionId)).fields.isPublished.booleanValue).toBe(true);
 	stored = await readDoc(reactionId);
 	expect(stored.fields.reactorDisplayName.stringValue).toBe(chosenName);
@@ -194,7 +209,7 @@ test('publishing asks for a public name when it still matches the mailbox', asyn
 		await openAppMenu(page);
 		await expect(reactionAction(page, 'Unpublish Reaction')).toBeVisible({ timeout: 1000 });
 	}).toPass({ timeout: 20000 });
-	await reactionAction(page, 'Unpublish Reaction').click();
+	await clickAndWaitForReload(page, reactionAction(page, 'Unpublish Reaction'));
 	await expect(page.getByRole('dialog', { name: 'Choose a public name' })).toHaveCount(0);
 	await expect.poll(async () => (await readDoc(reactionId)).fields.isPublished.booleanValue).toBe(false);
 
@@ -202,7 +217,7 @@ test('publishing asks for a public name when it still matches the mailbox', asyn
 		await openAppMenu(page);
 		await expect(reactionAction(page, 'Publish Reaction')).toBeVisible({ timeout: 1000 });
 	}).toPass({ timeout: 20000 });
-	await reactionAction(page, 'Publish Reaction').click();
+	await clickAndWaitForReload(page, reactionAction(page, 'Publish Reaction'));
 	await expect(page.getByRole('dialog', { name: 'Choose a public name' })).toHaveCount(0);
 	await expect.poll(async () => (await readDoc(reactionId)).fields.isPublished.booleanValue).toBe(true);
 	stored = await readDoc(reactionId);

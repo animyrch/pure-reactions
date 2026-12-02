@@ -274,11 +274,12 @@ const page = pageStore();
       nextAriaLabel="Next reaction"
       itemType="moment"
     >
-      <div class="mt-6 w-full">
+      <div class="mt-6 w-full space-y-4">
         <ReactionDetailsSection
           reactionState={$state}
           isEditModeOn={$state.isEditModeOn}
           includeOtherReactions={false}
+          sourceReactionId={currentReaction?.data?.sourceReactionId || ''}
         />
       </div>
     </ReactionView>

@@ -51,7 +51,7 @@ const page = pageStore();
     isOpen = true;
     await tick();
     const first = menuRef?.querySelector('[role="menuitem"]');
-    first?.focus();
+    if (first instanceof HTMLElement) first.focus({ preventScroll: true });
   };
 
   const toggleMenu = () => {
@@ -136,21 +136,12 @@ const page = pageStore();
       on:keydown={handleTriggerKeydown}
     >
       <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-        {#if isOpen}
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M6 18L18 6M6 6l12 12"
-          ></path>
-        {:else}
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M4 6h16M4 12h16M4 18h16"
-          ></path>
-        {/if}
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2"
+          d={isOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'}
+        ></path>
       </svg>
     </button>
 

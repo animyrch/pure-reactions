@@ -7,6 +7,7 @@
     import { safeCreatorProfileHref } from '#lib/helpers/originalVideo.js';
     import { reactionThumbnailSourceTitle } from '#lib/helpers/reactionListItem.js';
     import { resolveTikTokAuthorUrl } from '#lib/helpers/platform.js';
+    import FullReactionLink from '#lib/components/Moments/FullReactionLink.svelte';
 
     export let originalVideoTitle;
     export let originalVideoAuthor;
@@ -25,6 +26,7 @@
     export let originalVideoDescription;
     export let reactionVideoDescription;
     export let remixMode = false;
+    export let sourceReactionId = '';
 
     const createAvatarPlaceholder = (_name) => '/by-icon.svg';
 
@@ -60,8 +62,9 @@
         typeof reactionVideoDescription === 'string' && reactionVideoDescription.trim().length > 200;
 
     $: showRemixViewerActions = remixMode && canUseActions;
-    $: showOriginalActions = Boolean(originalVideoId) || showRemixViewerActions;
-    $: showReactionActions = !remixMode && (Boolean(reactionVideoId) || Boolean(canUseActions));
+    $: hasFullReactionLink = typeof sourceReactionId === 'string' && sourceReactionId.trim().length > 0;
+    $: showOriginalActions = Boolean(originalVideoId) || showRemixViewerActions || (remixMode && hasFullReactionLink);
+    $: showReactionActions = !remixMode && (Boolean(reactionVideoId) || Boolean(canUseActions) || hasFullReactionLink);
 </script>
 
 <section
@@ -91,6 +94,9 @@
                             follows={viewerData?.follows}
                         />
                     {/if}
+                {/if}
+                {#if remixMode && hasFullReactionLink}
+                    <FullReactionLink {sourceReactionId} />
                 {/if}
             </div>
         {/if}
@@ -184,6 +190,9 @@
                         {reactorId}
                         follows={viewerData?.follows}
                     />
+                {/if}
+                {#if hasFullReactionLink}
+                    <FullReactionLink {sourceReactionId} />
                 {/if}
             </div>
         {/if}
