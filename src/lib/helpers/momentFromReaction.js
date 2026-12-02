@@ -332,9 +332,15 @@ export const fullReactionPath = (reactionId) => {
   return id ? `/reaction/${id}` : '';
 };
 
+/**
+ * The moment page links back when this document is a full reaction.
+ * Publication is not required. A slice can be cut from a reaction that is
+ * not in the catalogue yet, and that reaction page is still readable by id.
+ * Another moment slice is not a full reaction, so it stays hidden.
+ */
 export const shouldShowFullReactionLink = (reaction) => {
   const id = reactionIdOf(reaction);
   if (!id) return false;
   const data = reactionDataOf(reaction);
-  return data.isPublished === true && data.isMomentReaction !== true;
+  return data.isMomentReaction !== true;
 };

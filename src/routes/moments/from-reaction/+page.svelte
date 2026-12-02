@@ -312,7 +312,7 @@
           {/each}
         </select>
         {#if reaction && reaction.data?.isPublished !== true}
-          <p class="text-sm text-text-muted">This reaction is not published yet. The link back to it appears after you publish it.</p>
+          <p class="text-sm text-text-muted">This reaction is not published yet. The moment still links back to it.</p>
         {/if}
       {/if}
     </div>
