@@ -249,12 +249,11 @@ test('my reactions can delete a reaction or a playlist', async ({ page }) => {
 	const playlistCard = page.locator('.thumbnail-card', { hasText: playlistTitle });
 	const momentCard = page.locator('.thumbnail-card', { hasText: momentTitle });
 	await expect(soloCard).toBeVisible({ timeout: 15000 });
-	await expect(playlistCard).toBeVisible();
+	await expect(playlistCard).toHaveCount(0);
 	await expect(momentCard).toBeVisible();
 	await expect(page.getByText(keptTitle)).toBeVisible();
 	await expect(soloCard.getByRole('button', { name: 'Thumbnail actions' })).toBeVisible();
 	await expect(soloCard.getByRole('button', { name: 'Delete reaction' })).toHaveCount(0);
-	await expect(playlistCard.getByRole('button', { name: 'Delete playlist' })).toHaveCount(0);
 
 	const openDeleteFromMenu = async (card, actionName) => {
 		await card.getByRole('button', { name: 'Thumbnail actions' }).click();
@@ -274,16 +273,22 @@ test('my reactions can delete a reaction or a playlist', async ({ page }) => {
 	await expect(page.getByText('Reaction deleted.')).toBeVisible();
 	await expect(soloCard).toHaveCount(0);
 
+	await openDeleteFromMenu(momentCard, 'Delete reaction');
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(momentCard).toHaveCount(0);
+	await expect(page.getByText(keptTitle)).toBeVisible();
+
+	await page.goto('/account');
+	await page.getByRole('link', { name: 'See Your Playlists' }).click();
+	await expect(page).toHaveURL(/\/my-reactions\?type=playlists$/, { timeout: 15000 });
+	await expect(page.getByRole('heading', { name: 'Playlists' })).toBeVisible();
+	await expect(playlistCard).toBeVisible({ timeout: 15000 });
+	await expect(playlistCard.getByRole('button', { name: 'Delete playlist' })).toHaveCount(0);
 	await openDeleteFromMenu(playlistCard, 'Delete playlist');
 	await expect(dialog.getByRole('heading', { name: 'Delete this playlist?' })).toBeVisible();
 	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.getByText('Playlist deleted.')).toBeVisible();
 	await expect(playlistCard).toHaveCount(0);
-
-	await openDeleteFromMenu(momentCard, 'Delete reaction');
-	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-	await expect(momentCard).toHaveCount(0);
-	await expect(page.getByText(keptTitle)).toBeVisible();
 
 	await expect.poll(async () => (await readDoc(REACTION_COLLECTION, soloId)).status).toBe(404);
 	await expect.poll(async () => (await readDoc(REACTION_COLLECTION, memberId)).status).toBe(404);
