@@ -45,6 +45,7 @@ const page = pageStore();
             <option value={TYPE_FILTERS.ALL}>All</option>
             <option value={TYPE_FILTERS.REACTIONS_ONLY}>Reactions Only</option>
             <option value={TYPE_FILTERS.PLAYLISTS_ONLY}>Playlists Only</option>
+            <option value={TYPE_FILTERS.MOMENTS_ONLY}>Moments</option>
         </select>
     </div>
 </div>

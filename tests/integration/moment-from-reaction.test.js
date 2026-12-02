@@ -175,11 +175,13 @@ describe('creating a moment from a reaction', () => {
     expect(options.map((option) => option.name)).toContain('Create moment');
 
     expect(shouldShowFullReactionLink({ id: 'full-reaction', isPublished: true })).toBe(true);
-    expect(shouldShowFullReactionLink({ id: 'full-reaction', isPublished: false })).toBe(false);
+    expect(shouldShowFullReactionLink({ id: 'full-reaction', isPublished: false })).toBe(true);
+    expect(shouldShowFullReactionLink({ id: 'full-reaction' })).toBe(true);
     expect(shouldShowFullReactionLink({
       id: 'slice',
       isPublished: true,
       isMomentReaction: true
     })).toBe(false);
+    expect(shouldShowFullReactionLink(null)).toBe(false);
   });
 });

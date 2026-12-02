@@ -6,7 +6,6 @@
   import SubtleLoader from '#lib/components/design-system/SubtleLoader.svelte';
   import ReactionView from '#lib/components/reaction/ReactionView.svelte';
   import ReactionDetailsSection from '#lib/components/reaction/ReactionDetailsSection.svelte';
-  import FullReactionLink from '#lib/components/Moments/FullReactionLink.svelte';
   import { useTwinPlayers } from '#lib/composables/useTwinPlayers.ts';
   import { reactionDial } from '#lib/stores/reactionDial.js';
   import { handlePrivateRoute } from '#lib/helpers/routing.js';
@@ -276,11 +275,11 @@ const page = pageStore();
       itemType="moment"
     >
       <div class="mt-6 w-full space-y-4">
-        <FullReactionLink sourceReactionId={currentReaction?.data?.sourceReactionId || ''} />
         <ReactionDetailsSection
           reactionState={$state}
           isEditModeOn={$state.isEditModeOn}
           includeOtherReactions={false}
+          sourceReactionId={currentReaction?.data?.sourceReactionId || ''}
         />
       </div>
     </ReactionView>

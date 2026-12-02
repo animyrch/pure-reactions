@@ -124,6 +124,33 @@ export const listOwnedSourceReactions = async (userId) => {
   }
 };
 
+export const getMomentsByCreator = async (userId) => {
+  const creatorId = typeof userId === 'string' ? userId.trim() : '';
+  if (!creatorId || !db) return [];
+  try {
+    const snapshot = await getDocs(query(createMomentsCollection(), where('creatorId', '==', creatorId)));
+    return snapshot.docs
+      .map((entry) => {
+        const data = entry.data();
+        const reactionCount = Number(data.reactionCount);
+        return {
+          id: entry.id,
+          objectID: entry.id,
+          ...data,
+          reactionCount: Number.isFinite(reactionCount) ? reactionCount : 0
+        };
+      })
+      .sort((left, right) => {
+        const byTime = createdAtMillis(right.createdAt) - createdAtMillis(left.createdAt);
+        if (byTime !== 0) return byTime;
+        return String(right.id).localeCompare(String(left.id));
+      });
+  } catch (error) {
+    console.error('Error loading moments created by user:', error);
+    return [];
+  }
+};
+
 export const getMomentsByOriginalVideoId = async (originalVideoId) => {
   const videoId = typeof originalVideoId === 'string' ? originalVideoId.trim() : '';
   if (!videoId || !db) return [];
