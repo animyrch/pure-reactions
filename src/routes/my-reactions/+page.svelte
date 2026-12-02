@@ -112,7 +112,8 @@ const page = pageStore();
 			return;
 		}
 		const request = ++loadRequest;
-		const loads = myReactionsLoads(typeFilter);
+		const requestedType = typeFilter;
+		const loads = myReactionsLoads(requestedType);
 		isLoading = true;
 		combinedItems = [];
 		playlistItems = [];
@@ -156,9 +157,10 @@ const page = pageStore();
 				momentReactionItems = visibleMomentReactions;
 				createdMoments = moments;
 				playlistItems = transformedPlaylists.filter((item) => !deletedKeys.has(itemKey(item)));
-			combinedItems = [...standaloneReactions, ...visibleMomentReactions].filter(
-				(item) => !deletedKeys.has(itemKey(item))
-			);
+				const reactionCards = requestedType === TYPE_FILTERS.ALL
+					? [...standaloneReactions, ...visibleMomentReactions]
+					: standaloneReactions;
+				combinedItems = reactionCards.filter((item) => !deletedKeys.has(itemKey(item)));
 				isLoading = false;
         }, 100);
     }
