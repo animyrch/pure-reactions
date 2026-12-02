@@ -61,10 +61,10 @@ describe('my moment reactions', () => {
         expect(selectUserMomentReactions(owned, FILTERS.UNPUBLISHED).map((item) => item.id)).toEqual(['draft-slice']);
     });
 
-    it('loads moments only for the all and moments views', () => {
+    it('loads moments for the all and moments views, and playlists on their own view', () => {
         expect(myReactionsLoads(TYPE_FILTERS.ALL)).toMatchObject({
             reactions: true,
-            playlists: true,
+            playlists: false,
             momentReactions: true,
             createdMoments: false
         });
@@ -74,7 +74,13 @@ describe('my moment reactions', () => {
             momentReactions: true,
             createdMoments: true
         });
+        expect(myReactionsLoads(TYPE_FILTERS.PLAYLISTS_ONLY)).toEqual({
+            reactions: false,
+            playlists: true,
+            momentReactions: false,
+            createdMoments: false
+        });
         expect(myReactionsLoads(TYPE_FILTERS.REACTIONS_ONLY).momentReactions).toBe(false);
-        expect(myReactionsLoads(TYPE_FILTERS.PLAYLISTS_ONLY).momentReactions).toBe(false);
+        expect(myReactionsLoads(TYPE_FILTERS.REACTIONS_ONLY).playlists).toBe(false);
     });
 });

@@ -31,6 +31,7 @@ const page = pageStore();
 	});
 
 	let combinedItems = [];
+	let playlistItems = [];
 	let momentReactionItems = [];
 	let createdMoments = [];
 	let isLoading = false;
@@ -55,6 +56,7 @@ const page = pageStore();
 	$: publishedFilter = $page.url.searchParams.get("published") || FILTERS.ALL;
 	$: typeFilter = $page.url.searchParams.get("type") || TYPE_FILTERS.ALL;
 	$: showingMoments = typeFilter === TYPE_FILTERS.MOMENTS_ONLY;
+	$: showingPlaylists = typeFilter === TYPE_FILTERS.PLAYLISTS_ONLY;
 
 	const askDelete = (item) => {
 		if (!item?.id || isDeleting) return;
@@ -92,6 +94,7 @@ const page = pageStore();
 			if (destroyed) return;
 			deletedKeys.add(itemKey(target));
 			combinedItems = combinedItems.filter((item) => itemKey(item) !== itemKey(target));
+			playlistItems = playlistItems.filter((item) => itemKey(item) !== itemKey(target));
 			momentReactionItems = momentReactionItems.filter((item) => itemKey(item) !== itemKey(target));
 			showToast(kind === 'playlist' ? 'Playlist deleted.' : 'Reaction deleted.', TOASTS.SUCCESS);
 			closeDeleteDialog();
@@ -112,6 +115,7 @@ const page = pageStore();
 		const loads = myReactionsLoads(typeFilter);
 		isLoading = true;
 		combinedItems = [];
+		playlistItems = [];
 		momentReactionItems = [];
 		createdMoments = [];
 		clearTimeout(loadTimeout);
@@ -151,7 +155,8 @@ const page = pageStore();
 
 				momentReactionItems = visibleMomentReactions;
 				createdMoments = moments;
-			combinedItems = [...standaloneReactions, ...visibleMomentReactions, ...transformedPlaylists].filter(
+				playlistItems = transformedPlaylists.filter((item) => !deletedKeys.has(itemKey(item)));
+			combinedItems = [...standaloneReactions, ...visibleMomentReactions].filter(
 				(item) => !deletedKeys.has(itemKey(item))
 			);
 				isLoading = false;
@@ -193,6 +198,19 @@ const page = pageStore();
 					</div>
 				{:else}
 					<p class="px-4 text-sm text-text-muted">No moments yet.</p>
+				{/if}
+			</section>
+		{:else if showingPlaylists}
+			<section aria-labelledby="my-playlists-heading">
+				<h2 id="my-playlists-heading" class="mb-4 px-4 text-xs uppercase tracking-[0.35em] text-text-muted">
+					Playlists
+				</h2>
+				{#if isLoading}
+					<ReactionsList reactions={[]} loading={true} heading="" />
+				{:else if playlistItems.length}
+					<ReactionsList reactions={playlistItems} heading="" onDelete={askDelete} />
+				{:else}
+					<p class="px-4 text-sm text-text-muted">No playlists yet.</p>
 				{/if}
 			</section>
 		{:else if isLoading}

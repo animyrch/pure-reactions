@@ -40,7 +40,8 @@ export const withoutMomentReactions = (reactions) =>
 
 export const myReactionsLoads = (typeFilter = TYPE_FILTERS.ALL) => ({
     reactions: typeFilter === TYPE_FILTERS.ALL || typeFilter === TYPE_FILTERS.REACTIONS_ONLY,
-    playlists: typeFilter === TYPE_FILTERS.ALL || typeFilter === TYPE_FILTERS.PLAYLISTS_ONLY,
+    // Playlists stay on their own account view. The All list is pure reactions.
+    playlists: typeFilter === TYPE_FILTERS.PLAYLISTS_ONLY,
     momentReactions: typeFilter === TYPE_FILTERS.ALL || typeFilter === TYPE_FILTERS.MOMENTS_ONLY,
     createdMoments: typeFilter === TYPE_FILTERS.MOMENTS_ONLY
 });
