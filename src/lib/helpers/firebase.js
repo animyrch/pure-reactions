@@ -50,6 +50,7 @@ import { showToast } from '#lib/stores/toast.js';
 import { sendAccountVerificationEmail as deliverVerificationEmail } from '#lib/helpers/verificationEmail.js';
 import { SORTINGS } from '#lib/constants/sortings.js';
 import { FILTERS } from '#lib/constants/filters.js';
+import { selectUserMomentReactions } from '#lib/helpers/userMomentReactions.js';
 import {
     assignReactionToSequenceIndex,
     createPlaylistDocumentPayload,
@@ -1137,6 +1138,29 @@ export const getUserReactions = async (userId, filter = FILTERS.ALL) => {
     } catch (error) {
         console.error('Error getting documents filtered by user: ', error);
         return reactions;
+    }
+};
+
+/**
+ * Moment reactions leave playlistId unset, so getUserReactions misses them.
+ * Filter isMomentReaction here. Pairing it with reactorId in the query needs
+ * a composite index this project does not ship.
+ */
+export const getUserMomentReactions = async (userId, filter = FILTERS.ALL) => {
+    if (!userId) return [];
+    try {
+        const reactionsCollection = createCollection(db, COLLECTION_REACTION_BINOMES, 'getUserMomentReactions');
+        const snapshot = await getDocs(query(
+            reactionsCollection,
+            where('reactorId', '==', userId)
+        ));
+        return selectUserMomentReactions(
+            snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() })),
+            filter
+        );
+    } catch (error) {
+        console.error('Error getting moment reactions for user: ', error);
+        return [];
     }
 };
 

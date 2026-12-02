@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { FILTERS, TYPE_FILTERS } from '#lib/constants/filters.js';
+import {
+    myReactionsLoads,
+    selectUserMomentReactions,
+    withoutMomentReactions
+} from '#lib/helpers/userMomentReactions.js';
+
+const reaction = (id, data) => ({ id, data });
+
+describe('my moment reactions', () => {
+    const owned = [
+        reaction('full', {
+            reactorId: 'owner',
+            playlistId: '',
+            isPublished: true,
+            createdAt: { seconds: 30 }
+        }),
+        reaction('slice', {
+            reactorId: 'owner',
+            isMomentReaction: true,
+            momentId: 'moment-1',
+            isPublished: true,
+            customReactionTitle: 'The scream',
+            createdAt: { seconds: 20 }
+        }),
+        reaction('draft-slice', {
+            reactorId: 'owner',
+            isMomentReaction: true,
+            momentId: 'moment-2',
+            isPublished: false,
+            createdAt: { seconds: 10 }
+        }),
+        reaction('flag-only', {
+            reactorId: 'owner',
+            playlistId: '',
+            isMomentReaction: true,
+            momentId: '   ',
+            isPublished: true
+        }),
+        reaction('slice', {
+            reactorId: 'owner',
+            playlistId: '',
+            isMomentReaction: true,
+            momentId: 'moment-1',
+            isPublished: true,
+            createdAt: { seconds: 20 }
+        })
+    ];
+
+    it('keeps moment reactions that have no playlist id', () => {
+        expect(selectUserMomentReactions(owned).map((item) => item.id)).toEqual([
+            'slice',
+            'draft-slice'
+        ]);
+        expect(withoutMomentReactions(owned).map((item) => item.id)).toEqual(['full', 'flag-only']);
+    });
+
+    it('follows the published filter', () => {
+        expect(selectUserMomentReactions(owned, FILTERS.PUBLISHED).map((item) => item.id)).toEqual(['slice']);
+        expect(selectUserMomentReactions(owned, FILTERS.UNPUBLISHED).map((item) => item.id)).toEqual(['draft-slice']);
+    });
+
+    it('loads moments only for the all and moments views', () => {
+        expect(myReactionsLoads(TYPE_FILTERS.ALL)).toMatchObject({
+            reactions: true,
+            playlists: true,
+            momentReactions: true,
+            createdMoments: false
+        });
+        expect(myReactionsLoads(TYPE_FILTERS.MOMENTS_ONLY)).toEqual({
+            reactions: false,
+            playlists: false,
+            momentReactions: true,
+            createdMoments: true
+        });
+        expect(myReactionsLoads(TYPE_FILTERS.REACTIONS_ONLY).momentReactions).toBe(false);
+        expect(myReactionsLoads(TYPE_FILTERS.PLAYLISTS_ONLY).momentReactions).toBe(false);
+    });
+});

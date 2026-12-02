@@ -1,13 +1,20 @@
 <script>
 	import { onDestroy } from 'svelte';
-	import { getUserReactions, getUserPlaylists } from '#lib/helpers/firebase.js';
+	import { getUserMomentReactions, getUserReactions, getUserPlaylists } from '#lib/helpers/firebase.js';
+	import { getMomentsByCreator } from '#lib/helpers/momentsFirestore.js';
 	import { deleteOwnedContent } from '#lib/helpers/deleteOwnedContent.js';
     import PageBackLink from '#lib/components/PageBackLink.svelte';
     import ReactionsList from '#lib/components/ReactionsList.svelte';
+	import MomentDiscoveryCard from '#lib/components/Moments/MomentDiscoveryCard.svelte';
 	import ReactionFilters from '#lib/components/Navigation/ReactionFilters.svelte';
 	import { handlePrivateRoute } from '#lib/helpers/routing.js';
     import { isLoggedIn } from '#lib/stores/user.js';
 	import { FILTERS, TYPE_FILTERS } from '#lib/constants/filters.js';
+	import {
+		myReactionsLoads,
+		selectUserMomentReactions,
+		withoutMomentReactions
+	} from '#lib/helpers/userMomentReactions.js';
 	import { showToast } from '#lib/stores/toast.js';
 	import { TOASTS } from '#lib/constants/toasts.js';
 	import { pageStore } from "#lib/helpers/pageStore.js";
@@ -24,7 +31,10 @@ const page = pageStore();
 	});
 
 	let combinedItems = [];
+	let momentReactionItems = [];
+	let createdMoments = [];
 	let isLoading = false;
+	let loadRequest = 0;
 	let deleteDialog;
 	let pendingDelete = null;
 	let isDeleting = false;
@@ -44,6 +54,7 @@ const page = pageStore();
 	
 	$: publishedFilter = $page.url.searchParams.get("published") || FILTERS.ALL;
 	$: typeFilter = $page.url.searchParams.get("type") || TYPE_FILTERS.ALL;
+	$: showingMoments = typeFilter === TYPE_FILTERS.MOMENTS_ONLY;
 
 	const askDelete = (item) => {
 		if (!item?.id || isDeleting) return;
@@ -81,6 +92,7 @@ const page = pageStore();
 			if (destroyed) return;
 			deletedKeys.add(itemKey(target));
 			combinedItems = combinedItems.filter((item) => itemKey(item) !== itemKey(target));
+			momentReactionItems = momentReactionItems.filter((item) => itemKey(item) !== itemKey(target));
 			showToast(kind === 'playlist' ? 'Playlist deleted.' : 'Reaction deleted.', TOASTS.SUCCESS);
 			closeDeleteDialog();
 		} catch (error) {
@@ -96,21 +108,22 @@ const page = pageStore();
 		if (!$isLoggedIn) {
 			return;
 		}
+		const request = ++loadRequest;
+		const loads = myReactionsLoads(typeFilter);
 		isLoading = true;
 		combinedItems = [];
+		momentReactionItems = [];
+		createdMoments = [];
 		clearTimeout(loadTimeout);
         loadTimeout = setTimeout(async () => {
-				if (destroyed) return;
-				// Load data in parallel when both are needed
-				const loadReactionsPromise = typeFilter === TYPE_FILTERS.ALL || typeFilter === TYPE_FILTERS.REACTIONS_ONLY
-					? getUserReactions(data.userId, publishedFilter)
-					: Promise.resolve([]);
-
-				const loadPlaylistsPromise = typeFilter === TYPE_FILTERS.ALL || typeFilter === TYPE_FILTERS.PLAYLISTS_ONLY
-					? getUserPlaylists(data.userId, publishedFilter)
-					: Promise.resolve([]);
-
-				const [reactions, playlists] = await Promise.all([loadReactionsPromise, loadPlaylistsPromise]);
+				if (destroyed || request !== loadRequest) return;
+				const [reactions, playlists, momentReactions, moments] = await Promise.all([
+					loads.reactions ? getUserReactions(data.userId, publishedFilter) : Promise.resolve([]),
+					loads.playlists ? getUserPlaylists(data.userId, publishedFilter) : Promise.resolve([]),
+					loads.momentReactions ? getUserMomentReactions(data.userId, publishedFilter) : Promise.resolve([]),
+					loads.createdMoments ? getMomentsByCreator(data.userId) : Promise.resolve([])
+				]);
+				if (destroyed || request !== loadRequest) return;
 
 				// Transform playlists to match reaction structure
 				// Filter out playlists without required data to prevent broken rendering
@@ -128,9 +141,17 @@ const page = pageStore();
 					}
 				}));
 
-				// Combine reactions and playlists
-				if (destroyed) return;
-			combinedItems = [...reactions, ...transformedPlaylists].filter(
+				const visibleMomentReactions = selectUserMomentReactions(
+					[...reactions, ...momentReactions],
+					publishedFilter
+				).filter((item) => !deletedKeys.has(itemKey(item)));
+				const standaloneReactions = withoutMomentReactions(reactions).filter(
+					(item) => !deletedKeys.has(itemKey(item))
+				);
+
+				momentReactionItems = visibleMomentReactions;
+				createdMoments = moments;
+			combinedItems = [...standaloneReactions, ...visibleMomentReactions, ...transformedPlaylists].filter(
 				(item) => !deletedKeys.has(itemKey(item))
 			);
 				isLoading = false;
@@ -145,7 +166,36 @@ const page = pageStore();
 {#if $isLoggedIn}
 	<div>
 		<ReactionFilters />
-		{#if isLoading}
+		{#if showingMoments}
+			<section class="mb-10" aria-labelledby="my-moment-reactions-heading">
+				<h2 id="my-moment-reactions-heading" class="mb-4 px-4 text-xs uppercase tracking-[0.35em] text-text-muted">
+					Moment reactions
+				</h2>
+				{#if isLoading}
+					<ReactionsList reactions={[]} loading={true} heading="" />
+				{:else if momentReactionItems.length}
+					<ReactionsList reactions={momentReactionItems} heading="" onDelete={askDelete} />
+				{:else}
+					<p class="px-4 text-sm text-text-muted">No moment reactions yet.</p>
+				{/if}
+			</section>
+			<section aria-labelledby="my-created-moments-heading">
+				<h2 id="my-created-moments-heading" class="mb-4 px-4 text-xs uppercase tracking-[0.35em] text-text-muted">
+					Moments you created
+				</h2>
+				{#if isLoading}
+					<p class="px-4 text-sm text-text-muted">Loading...</p>
+				{:else if createdMoments.length}
+					<div class="grid grid-cols-1 gap-6 px-4 sm:grid-cols-2 lg:grid-cols-3">
+						{#each createdMoments as moment (moment.id)}
+							<MomentDiscoveryCard {moment} />
+						{/each}
+					</div>
+				{:else}
+					<p class="px-4 text-sm text-text-muted">No moments yet.</p>
+				{/if}
+			</section>
+		{:else if isLoading}
 			<ReactionsList reactions={[]} loading={true} />
 		{:else}
 			<ReactionsList reactions={combinedItems} onDelete={askDelete} />
