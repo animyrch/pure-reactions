@@ -294,6 +294,13 @@
             <span>See Your Moments</span>
           </Button>
         <Button
+          href="/bookmark?type=queues"
+          color="alternative"
+          class="w-full h-12 rounded-lg justify-start text-left border border-gray-500 bg-surface text-text font-semibold text-sm tracking-wide hover:bg-surface-dark hover:border-gray-300"
+          >
+            <span>See Your Queues</span>
+          </Button>
+        <Button
           href="/bookmark"
           color="alternative"
           class="w-full h-12 rounded-lg justify-start text-left border border-gray-500 bg-surface text-text font-semibold text-sm tracking-wide hover:bg-surface-dark hover:border-gray-300"
