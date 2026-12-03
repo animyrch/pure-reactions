@@ -31,6 +31,7 @@ const page = pageStore();
     });
 
     $: authedUserId = $page?.data?.userId || $currentUser?.uid;
+    $: showingQueues = $page.url.searchParams.get("type") === "queues";
 
     const queueTitle = (item) => {
         const title = item?.data?.title;
@@ -114,13 +115,13 @@ const page = pageStore();
         }
     };
 
-    $: if (Array.isArray($userExtraDataStore.userExtraData?.bookmarks) && $userExtraDataStore.userExtraData.bookmarks.length > 0) {
+    $: if (!showingQueues && Array.isArray($userExtraDataStore.userExtraData?.bookmarks) && $userExtraDataStore.userExtraData.bookmarks.length > 0) {
         loadReactions();
-    } else {
+    } else if (!showingQueues) {
         reactions = [];
     }
 
-    $: if ($isLoggedIn && authedUserId) {
+    $: if (showingQueues && $isLoggedIn && authedUserId) {
         loadQueues();
     }
 </script>
@@ -128,24 +129,25 @@ const page = pageStore();
 <PageBackLink path="/bookmark" />
 
 <PersonalPage>
-    <PersonalListSection
-        eyebrow="Queues"
-        loading={isLoadingQueues}
-        items={queues}
-        empty="No queues yet."
-        onDelete={askDelete}
-    />
-
-    {#if $userExtraDataStore.userExtraData?.bookmarks}
+    {#if showingQueues}
+        <PersonalListSection
+            eyebrow="Queues"
+            loading={isLoadingQueues}
+            items={queues}
+            empty="No queues yet."
+            onDelete={askDelete}
+        />
+    {:else}
         <PersonalListSection
             eyebrow="Bookmarks"
             loading={isLoading}
             items={reactions}
-            emptyMessage={false}
+            empty="No bookmarks yet."
             sectionClass=""
         />
     {/if}
 
+    {#if showingQueues}
     <dialog
         bind:this={deleteDialog}
         class="w-[min(28rem,calc(100%-2rem))] rounded-2xl border border-white/10 bg-surface p-6 text-text-primary shadow-elevated backdrop:bg-black/60"
@@ -179,4 +181,5 @@ const page = pageStore();
             </button>
         </div>
     </dialog>
+    {/if}
 </PersonalPage>
