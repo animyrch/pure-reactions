@@ -83,6 +83,51 @@ The agent should behave like a calm, experienced art director who also understan
 - Firebase config uses Firestore Lite + Realtime DB; when adding fields ensure they are serialisable by `updateFirebaseDocument` (no functions).
 - Shared session tooling expects Realtime Database rules that allow the paths under `sharedSessions/`; keep server timestamps via helper functions.
 - Search uses provider abstraction at `lib/services/search/`; never import `algoliasearch` directly in components—use `getSearchProvider()` instead for easy migration.
+## Release train
+One production deploy each Sunday. Cut `deploy-YYYY-MM-DD` from current `prod`. The date is that Sunday.
+
+- Open one pull request from that branch into `prod` and leave it open all week. GitHub needs at least one commit that is not already on `prod` before that pull request can exist. The opening commit is this procedure when the branch is still identical to `prod`.
+- Feature work targets the Sunday branch, or the previous slice in a stack. Dependency pull requests target the Sunday branch too. Do not open those pull requests against `prod`.
+- A big ticket is a parent issue. Each slice is its own branch and pull request, and each slice can be tested on its own Netlify preview. The bottom pull request targets the Sunday branch. The next one targets the branch under it.
+- Merge a slice into the Sunday branch only after the user confirms that preview. Squash-merge so history stays linear. Then retarget the next pull request onto the Sunday branch.
+- Leave the Sunday pull request open until Sunday. Merge it only after the user has checked its preview. That merge is the production deploy. If nothing is confirmed, close the train and skip the week.
+- Graphite is not installed, and the prod ruleset blocks it. Stack pull requests with GitHub bases.
+
+Before handing a slice to the user:
+
+- Push the branch and wait until the Netlify preview serves that commit.
+- Run the test steps in the browser on the deployed preview.
+- Send the pull request link, the preview link, what you tested, the short steps, and the one decision you need.
+- Use the GitHub deployment URL when Netlify posts one. Otherwise use `https://deploy-preview-<number>--pure-reactions.netlify.app`.
+
+Keep the Sunday pull request body current. End it with this block and update the block at every handoff. `/admin` reads it.
+
+```html
+<!-- train-status
+{
+  "updatedAt": "2026-12-15T18:00:00.000Z",
+  "next": "One recommended action.",
+  "lastHandoff": "What was tested and what happened.",
+  "slices": [
+    { "pr": 516, "state": "in-progress", "title": "Slice title", "note": "Short test note." }
+  ]
+}
+-->
+```
+
+`state` is `waiting`, `in-progress`, or `on-train`. `waiting` means the preview was tested and needs the user. `on-train` means the slice was merged into the Sunday branch. Notes must not contain `-->`.
+
+At the start of a session, and after each handoff, tell the user the train, what is waiting, and one recommended next action. Wait for a go before starting the next slice.
+
+Priority:
+
+1. The Sunday preview is broken, or an open issue labeled `bug`.
+2. A slice the user already confirmed, ready to merge into the Sunday branch.
+3. A preview that is ready for the user.
+4. The next unblocked slice of the active ticket. `Mandatory` before `enhancement`, before `nice to have`.
+5. A pipeline change only after the same snag happens twice.
+
+`/admin` is the overview for `STATS_ADMIN_UIDS`. It reads this block and the open pull requests. It stores nothing of its own.
 ## Reaction Pipeline
 - Recording flow (`routes/backend/+page.svelte`) streams YouTube via IFrame API, logs state/volume/playback maps to Firestore using `updateFirebaseDocument`.
 - Timelines accept legacy object maps and new array formats; helpers in `lib/helpers/reaction.js` auto-detect both—preserve compatibility when writing data.
