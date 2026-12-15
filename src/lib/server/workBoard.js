@@ -4,6 +4,7 @@ import {
   normalizePullRequest,
   resolvePreviewSite,
   resolveWorkRepository,
+  selectStackPullRequests,
   selectTrainPullRequest,
 } from '#lib/helpers/workBoard.js';
 
@@ -14,8 +15,8 @@ function readEnv(fromKit, name) {
   return typeof fromProcess === 'string' ? fromProcess.trim() : '';
 }
 
-async function fetchOpenPulls({ fetchImpl, headers, repository, base }) {
-  const url = `https://api.github.com/repos/${repository}/pulls?state=open&per_page=100&base=${encodeURIComponent(base)}`;
+async function fetchOpenPulls({ fetchImpl, headers, repository }) {
+  const url = `https://api.github.com/repos/${repository}/pulls?state=open&per_page=100`;
   let response;
   try {
     response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(8000) });
@@ -44,15 +45,11 @@ export async function loadWorkOverview({ fetchImpl = fetch, now = new Date() } =
   const token = readEnv(WORK_GITHUB_TOKEN, 'WORK_GITHUB_TOKEN');
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const prodPulls = await fetchOpenPulls({ fetchImpl, headers, repository, base: 'prod' });
-  if (!prodPulls.ok) return { ok: false, overview: null };
-  const train = selectTrainPullRequest(prodPulls.pulls.map(normalizePullRequest));
-  let slices = [];
-  if (train?.head) {
-    const slicePulls = await fetchOpenPulls({ fetchImpl, headers, repository, base: train.head });
-    if (!slicePulls.ok) return { ok: false, overview: null };
-    slices = slicePulls.pulls.map(normalizePullRequest).filter((pull) => pull.number);
-  }
+  const openPulls = await fetchOpenPulls({ fetchImpl, headers, repository });
+  if (!openPulls.ok) return { ok: false, overview: null };
+  const pulls = openPulls.pulls.map(normalizePullRequest).filter((pull) => pull.number);
+  const train = selectTrainPullRequest(pulls.filter((pull) => pull.base === 'prod'));
+  const slices = train?.head ? selectStackPullRequests(pulls, train.head) : [];
 
   return {
     ok: true,

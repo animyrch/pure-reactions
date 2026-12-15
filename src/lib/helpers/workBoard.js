@@ -145,9 +145,31 @@ export function normalizePullRequest(pull) {
   };
 }
 
+export function selectStackPullRequests(pulls, trainBranch) {
+  if (!trainBranch) return [];
+  const included = [];
+  const heads = new Set([trainBranch]);
+  const remaining = (pulls || []).filter((pull) => pull?.number && pull.head !== trainBranch);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const pull = remaining[index];
+      if (!heads.has(pull.base) || heads.has(pull.head)) continue;
+      included.push(pull);
+      heads.add(pull.head);
+      remaining.splice(index, 1);
+      index -= 1;
+      grew = true;
+    }
+  }
+  return included;
+}
+
 export function selectTrainPullRequest(pulls) {
   const trains = [];
   for (const pull of pulls || []) {
+    if (pull?.base !== 'prod') continue;
     const match = TRAIN_BRANCH_PATTERN.exec(pull?.head || '');
     const ship = match ? parseShipDate(match[1]) : null;
     if (!ship || !pull?.number) continue;

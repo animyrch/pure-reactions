@@ -9,6 +9,7 @@ import {
   parseTrainStatus,
   resolvePreviewSite,
   resolveWorkRepository,
+  selectStackPullRequests,
   selectTrainPullRequest,
 } from '#lib/helpers/workBoard.js';
 import { GET } from '../../src/routes/api/admin/work/+server.js';
@@ -72,6 +73,18 @@ describe('work overview', () => {
     const feature = pull({ number: 3, title: 'Feature', head: 'library' });
     expect(selectTrainPullRequest([older, feature, newer]).number).toBe(2);
     expect(selectTrainPullRequest([feature])).toBeNull();
+    expect(selectTrainPullRequest([
+      pull({ number: 9, title: 'Not the train', head: 'deploy-2026-12-28', base: 'feature' }),
+    ])).toBeNull();
+  });
+
+  it('follows a stack above the Sunday branch', () => {
+    const train = pull({ number: 520, title: 'Train', head: 'deploy-2026-12-21' });
+    const bottom = pull({ number: 516, title: 'Library', head: 'reactions-only-library', base: 'deploy-2026-12-21' });
+    const top = pull({ number: 517, title: 'Remixes', head: 'account-my-remixes', base: 'reactions-only-library' });
+    const elsewhere = pull({ number: 518, title: 'Dependency', head: 'dependabot/example', base: 'prod' });
+    const stack = selectStackPullRequests([top, elsewhere, train, bottom], train.head);
+    expect(stack.map((item) => item.number)).toEqual([516, 517]);
   });
 
   it('puts a tested slice in waiting and a merged slice on the train', () => {
@@ -158,32 +171,37 @@ describe('GET /api/admin/work', () => {
   });
 
   it('returns the Sunday train without the GitHub response body', async () => {
-    const fetchImpl = vi.fn(async (url) => {
-      const base = new URL(url).searchParams.get('base');
-      const pulls = base === 'prod'
-        ? [{
-          number: 520,
-          title: 'Ship Sunday 21 December 2026',
-          html_url: 'https://github.com/animyrch/pure-reactions/pull/520',
-          body: formatTrainStatus({
-            updatedAt: '2026-12-15T18:00:00.000Z',
-            next: 'Review the library preview.',
-            lastHandoff: 'Train opened.',
-            slices: [],
-          }),
-          head: { ref: 'deploy-2026-12-21' },
-          base: { ref: 'prod' },
-        }]
-        : [{
-          number: 516,
-          title: 'Open pure reactions without moment reactions.',
-          html_url: 'https://github.com/animyrch/pure-reactions/pull/516',
-          body: 'secret upstream detail',
-          head: { ref: 'reactions-only-library' },
-          base: { ref: 'deploy-2026-12-21' },
-        }];
-      return new Response(JSON.stringify(pulls), { status: 200 });
-    });
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify([
+      {
+        number: 520,
+        title: 'Ship Sunday 21 December 2026',
+        html_url: 'https://github.com/animyrch/pure-reactions/pull/520',
+        body: formatTrainStatus({
+          updatedAt: '2026-12-15T18:00:00.000Z',
+          next: 'Review the library preview.',
+          lastHandoff: 'Train opened.',
+          slices: [],
+        }),
+        head: { ref: 'deploy-2026-12-21' },
+        base: { ref: 'prod' },
+      },
+      {
+        number: 516,
+        title: 'Open pure reactions without moment reactions.',
+        html_url: 'https://github.com/animyrch/pure-reactions/pull/516',
+        body: 'secret upstream detail',
+        head: { ref: 'reactions-only-library' },
+        base: { ref: 'deploy-2026-12-21' },
+      },
+      {
+        number: 517,
+        title: 'Open remixes from Account.',
+        html_url: 'https://github.com/animyrch/pure-reactions/pull/517',
+        body: '',
+        head: { ref: 'account-my-remixes' },
+        base: { ref: 'reactions-only-library' },
+      },
+    ]), { status: 200 }));
 
     const response = await GET({
       request: new Request('https://purereactions.com/api/admin/work', {
@@ -196,7 +214,7 @@ describe('GET /api/admin/work', () => {
     expect(body.train.number).toBe(520);
     expect(body.train.branch).toBe('deploy-2026-12-21');
     expect(body.train.preview_url).toBe('https://deploy-preview-520--pure-reactions.netlify.app');
-    expect(body.in_progress.map((item) => item.number)).toEqual([516]);
+    expect(body.in_progress.map((item) => item.number)).toEqual([516, 517]);
     expect(JSON.stringify(body)).not.toContain('secret upstream detail');
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
