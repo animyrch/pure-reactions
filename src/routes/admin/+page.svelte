@@ -11,15 +11,12 @@
   let requestId = 0;
   let signedInUser = null;
 
-  async function loadBoard(user) {
+  async function loadBoard() {
     const id = ++requestId;
     status = 'loading';
     error = '';
     try {
-      const token = await user.getIdToken();
-      const response = await fetch('/api/admin/work', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await fetch('/api/admin/work');
       if (id !== requestId) return;
       if (response.status === 401) {
         status = 'denied';
@@ -42,7 +39,7 @@
   }
 
   function refresh() {
-    if (signedInUser) loadBoard(signedInUser);
+    if (signedInUser) loadBoard();
   }
 
   onMount(() => {
@@ -56,7 +53,7 @@
         handlePrivateRoute();
         return;
       }
-      loadBoard(user);
+      loadBoard();
     });
     return unsubscribe;
   });

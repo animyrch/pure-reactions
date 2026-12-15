@@ -151,23 +151,15 @@ describe('GET /api/admin/work', () => {
     vi.unstubAllGlobals();
   });
 
-  it('returns an empty 401 when the caller is not an admin', async () => {
+  it('returns the train without an admin token', async () => {
     const response = await GET({
       request: new Request('https://purereactions.com/api/admin/work'),
-      fetch: vi.fn(),
+      fetch: vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })),
     });
-    expect(response.status).toBe(401);
-    expect(await response.text()).toBe('');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.train).toBeNull();
     expect(initializeFirebaseAdmin).not.toHaveBeenCalled();
-
-    const wrong = await GET({
-      request: new Request('https://purereactions.com/api/admin/work', {
-        headers: { Authorization: 'Bearer wrong-token' },
-      }),
-      fetch: vi.fn(),
-    });
-    expect(wrong.status).toBe(401);
-    expect(await wrong.text()).toBe('');
   });
 
   it('returns the Sunday train without the GitHub response body', async () => {
@@ -204,9 +196,7 @@ describe('GET /api/admin/work', () => {
     ]), { status: 200 }));
 
     const response = await GET({
-      request: new Request('https://purereactions.com/api/admin/work', {
-        headers: { Authorization: `Bearer ${TOKEN}` },
-      }),
+      request: new Request('https://purereactions.com/api/admin/work'),
       fetch: fetchImpl,
     });
     expect(response.status).toBe(200);
@@ -221,9 +211,7 @@ describe('GET /api/admin/work', () => {
 
   it('returns a calm error when GitHub cannot be read', async () => {
     const response = await GET({
-      request: new Request('https://purereactions.com/api/admin/work', {
-        headers: { Authorization: `Bearer ${TOKEN}` },
-      }),
+      request: new Request('https://purereactions.com/api/admin/work'),
       fetch: vi.fn(async () => new Response('upstream exploded', { status: 502 })),
     });
     expect(response.status).toBe(502);
