@@ -1,0 +1,243 @@
+const TRAIN_BRANCH_PATTERN = /^deploy-(\d{4}-\d{2}-\d{2})$/;
+const STATUS_START = '<!-- train-status';
+const SLICE_STATES = new Set(['waiting', 'in-progress', 'on-train']);
+const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SITE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const DEFAULT_REPOSITORY = 'animyrch/pure-reactions';
+const DEFAULT_SITE = 'pure-reactions';
+const DEFAULT_NEXT_WITH_TRAIN = 'Confirm a slice that is waiting, or say which ticket to slice next.';
+const DEFAULT_NEXT_WITHOUT_TRAIN = 'Cut this Sunday’s branch from prod and open the train pull request.';
+const DEFAULT_HANDOFF = 'No handoff has been written on the train pull request yet.';
+
+function cap(value, limit) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/-->/g, '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= limit) return cleaned;
+  return cleaned.slice(0, limit).trim();
+}
+
+export function parseShipDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  if (utc.getUTCFullYear() !== year || utc.getUTCMonth() !== month - 1 || utc.getUTCDate() !== day) {
+    return null;
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+export function daysUntilShip(shipDate, now) {
+  const ship = parseShipDate(shipDate);
+  if (!ship || !(now instanceof Date) || Number.isNaN(now.getTime())) return null;
+  const shipTime = Date.parse(`${ship}T00:00:00.000Z`);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.round((shipTime - today) / 86400000);
+}
+
+export function formatShipDate(shipDate) {
+  const ship = parseShipDate(shipDate);
+  if (!ship) return '';
+  const [year, month, day] = ship.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+export function timingLabel(daysLeft) {
+  if (!Number.isInteger(daysLeft)) return '';
+  if (daysLeft < 0) return 'The ship date has passed.';
+  if (daysLeft === 0) return 'Ships today.';
+  if (daysLeft === 1) return '1 day left.';
+  return `${daysLeft} days left.`;
+}
+
+export function resolveWorkRepository(value) {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed) return DEFAULT_REPOSITORY;
+  return REPOSITORY_PATTERN.test(trimmed) ? trimmed : '';
+}
+
+export function resolvePreviewSite(value) {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed) return DEFAULT_SITE;
+  return SITE_PATTERN.test(trimmed) ? trimmed : '';
+}
+
+export function previewUrl(number, site = DEFAULT_SITE) {
+  const slug = resolvePreviewSite(site);
+  if (!slug || !Number.isInteger(number) || number < 1) return '';
+  return `https://deploy-preview-${number}--${slug}.netlify.app`;
+}
+
+function githubPullUrl(repository, number) {
+  if (!resolveWorkRepository(repository) || repository !== resolveWorkRepository(repository)) return '';
+  if (!Number.isInteger(number) || number < 1) return '';
+  return `https://github.com/${repository}/pull/${number}`;
+}
+
+export function parseTrainStatus(body) {
+  if (typeof body !== 'string') return null;
+  const start = body.indexOf(STATUS_START);
+  if (start < 0) return null;
+  const end = body.indexOf('-->', start);
+  if (end < 0) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(body.slice(start + STATUS_START.length, end).trim());
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const slices = [];
+  const seen = new Set();
+  if (Array.isArray(parsed.slices)) {
+    for (const entry of parsed.slices) {
+      const pr = Number(entry?.pr);
+      if (!Number.isInteger(pr) || pr < 1 || seen.has(pr) || !SLICE_STATES.has(entry?.state)) continue;
+      seen.add(pr);
+      slices.push({
+        pr,
+        state: entry.state,
+        title: cap(entry.title, 200),
+        note: cap(entry.note, 500),
+      });
+      if (slices.length >= 30) break;
+    }
+  }
+  return {
+    updatedAt: cap(parsed.updatedAt, 40),
+    next: cap(parsed.next, 500),
+    lastHandoff: cap(parsed.lastHandoff, 500),
+    slices,
+  };
+}
+
+export function formatTrainStatus(status) {
+  const parsed = parseTrainStatus(
+    `${STATUS_START}\n${JSON.stringify({
+      updatedAt: status?.updatedAt || '',
+      next: status?.next || '',
+      lastHandoff: status?.lastHandoff || '',
+      slices: Array.isArray(status?.slices) ? status.slices : [],
+    })}\n-->`,
+  ) || { updatedAt: '', next: '', lastHandoff: '', slices: [] };
+  return `${STATUS_START}\n${JSON.stringify(parsed, null, 2)}\n-->`;
+}
+
+export function normalizePullRequest(pull) {
+  const number = Number(pull?.number);
+  const head = typeof pull?.head?.ref === 'string' ? pull.head.ref : typeof pull?.head === 'string' ? pull.head : '';
+  const base = typeof pull?.base?.ref === 'string' ? pull.base.ref : typeof pull?.base === 'string' ? pull.base : '';
+  const rawUrl = typeof pull?.html_url === 'string' ? pull.html_url : '';
+  return {
+    number: Number.isInteger(number) && number > 0 ? number : 0,
+    title: cap(pull?.title, 200),
+    url: rawUrl.startsWith('https://github.com/') ? rawUrl : '',
+    body: typeof pull?.body === 'string' ? pull.body : '',
+    head: cap(head, 200),
+    base: cap(base, 200),
+  };
+}
+
+export function selectTrainPullRequest(pulls) {
+  const trains = [];
+  for (const pull of pulls || []) {
+    const match = TRAIN_BRANCH_PATTERN.exec(pull?.head || '');
+    const ship = match ? parseShipDate(match[1]) : null;
+    if (!ship || !pull?.number) continue;
+    trains.push({ pull, ship });
+  }
+  trains.sort((left, right) => {
+    if (left.ship !== right.ship) return left.ship < right.ship ? 1 : -1;
+    return right.pull.number - left.pull.number;
+  });
+  return trains[0]?.pull || null;
+}
+
+function sliceRow(slice, mark, site) {
+  return {
+    number: slice.number,
+    title: slice.title || mark?.title || `Pull request #${slice.number}`,
+    url: slice.url,
+    preview_url: previewUrl(slice.number, site),
+    base: slice.base || '',
+    note: mark?.note || '',
+  };
+}
+
+export function buildWorkOverview({
+  train = null,
+  slices = [],
+  now = new Date(),
+  site = DEFAULT_SITE,
+  repository = DEFAULT_REPOSITORY,
+} = {}) {
+  const previewSite = resolvePreviewSite(site) || DEFAULT_SITE;
+  const repo = resolveWorkRepository(repository) || DEFAULT_REPOSITORY;
+  const status = parseTrainStatus(train?.body) || { updatedAt: '', next: '', lastHandoff: '', slices: [] };
+  const marks = new Map(status.slices.map((slice) => [slice.pr, slice]));
+  const openNumbers = new Set();
+  const waiting = [];
+  const inProgress = [];
+  const ordered = [...slices].filter((slice) => slice?.number).sort((left, right) => left.number - right.number);
+
+  for (const slice of ordered) {
+    openNumbers.add(slice.number);
+    const mark = marks.get(slice.number);
+    const row = sliceRow(slice, mark, previewSite);
+    if (mark?.state === 'waiting') waiting.push(row);
+    else inProgress.push(row);
+  }
+
+  for (const mark of status.slices) {
+    if (mark.state !== 'waiting' || openNumbers.has(mark.pr)) continue;
+    waiting.push({
+      number: mark.pr,
+      title: mark.title || `Pull request #${mark.pr}`,
+      url: githubPullUrl(repo, mark.pr),
+      preview_url: previewUrl(mark.pr, previewSite),
+      base: '',
+      note: mark.note,
+    });
+  }
+
+  const onTrain = status.slices
+    .filter((mark) => mark.state === 'on-train' && !openNumbers.has(mark.pr))
+    .map((mark) => ({
+      number: mark.pr,
+      title: mark.title || `Pull request #${mark.pr}`,
+      url: githubPullUrl(repo, mark.pr),
+      note: mark.note,
+    }));
+
+  const ship = parseShipDate((TRAIN_BRANCH_PATTERN.exec(train?.head || '') || [])[1] || '');
+  const daysLeft = ship ? daysUntilShip(ship, now) : null;
+  const trainView = train?.number && train.head
+    ? {
+      branch: train.head,
+      ship_date: ship || '',
+      ship_label: ship ? formatShipDate(ship) : train.head,
+      days_left: daysLeft,
+      timing: timingLabel(daysLeft),
+      number: train.number,
+      title: train.title || train.head,
+      url: train.url || githubPullUrl(repo, train.number),
+      preview_url: previewUrl(train.number, previewSite),
+      on_train: onTrain,
+    }
+    : null;
+
+  return {
+    train: trainView,
+    waiting,
+    in_progress: inProgress,
+    next: status.next || (trainView ? DEFAULT_NEXT_WITH_TRAIN : DEFAULT_NEXT_WITHOUT_TRAIN),
+    last_handoff: status.lastHandoff || DEFAULT_HANDOFF,
+  };
+}

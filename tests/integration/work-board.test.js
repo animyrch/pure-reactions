@@ -1,0 +1,214 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initializeFirebaseAdmin } from '#lib/server/firebaseAdmin.js';
+import {
+  buildWorkOverview,
+  daysUntilShip,
+  formatTrainStatus,
+  normalizePullRequest,
+  parseShipDate,
+  parseTrainStatus,
+  resolvePreviewSite,
+  resolveWorkRepository,
+  selectTrainPullRequest,
+} from '#lib/helpers/workBoard.js';
+import { GET } from '../../src/routes/api/admin/work/+server.js';
+
+const TOKEN = 'a'.repeat(32);
+const NOW = new Date('2026-12-15T18:00:00.000Z');
+const privateEnv = vi.hoisted(() => ({ values: {} }));
+const adminState = vi.hoisted(() => ({ adminAuth: null, adminDb: null }));
+
+vi.mock('$app/env/private', () => ({
+  get STATS_API_TOKEN() {
+    return privateEnv.values.STATS_API_TOKEN;
+  },
+  get STATS_EXCLUDED_UIDS() {
+    return privateEnv.values.STATS_EXCLUDED_UIDS;
+  },
+  get STATS_ADMIN_UIDS() {
+    return privateEnv.values.STATS_ADMIN_UIDS;
+  },
+  get WORK_GITHUB_TOKEN() {
+    return privateEnv.values.WORK_GITHUB_TOKEN;
+  },
+  get WORK_GITHUB_REPOSITORY() {
+    return privateEnv.values.WORK_GITHUB_REPOSITORY;
+  },
+  get WORK_PREVIEW_SITE() {
+    return privateEnv.values.WORK_PREVIEW_SITE;
+  },
+}));
+
+vi.mock('#lib/server/firebaseAdmin.js', () => ({
+  initializeFirebaseAdmin: vi.fn(async () => ({
+    adminAuth: adminState.adminAuth,
+    adminDb: adminState.adminDb,
+  })),
+}));
+
+function pull({ number, title, head, base = 'prod', body = '' }) {
+  return normalizePullRequest({
+    number,
+    title,
+    html_url: `https://github.com/animyrch/pure-reactions/pull/${number}`,
+    body,
+    head: { ref: head },
+    base: { ref: base },
+  });
+}
+
+describe('work overview', () => {
+  it('counts whole UTC days until the ship date', () => {
+    expect(parseShipDate('2026-12-21')).toBe('2026-12-21');
+    expect(parseShipDate('2026-02-31')).toBeNull();
+    expect(daysUntilShip('2026-12-21', NOW)).toBe(6);
+    expect(daysUntilShip('2026-12-15', NOW)).toBe(0);
+    expect(daysUntilShip('2026-12-14', NOW)).toBe(-1);
+  });
+
+  it('keeps the latest Sunday branch when several trains are open', () => {
+    const older = pull({ number: 1, title: 'Older', head: 'deploy-2026-12-14' });
+    const newer = pull({ number: 2, title: 'Newer', head: 'deploy-2026-12-21' });
+    const feature = pull({ number: 3, title: 'Feature', head: 'library' });
+    expect(selectTrainPullRequest([older, feature, newer]).number).toBe(2);
+    expect(selectTrainPullRequest([feature])).toBeNull();
+  });
+
+  it('puts a tested slice in waiting and a merged slice on the train', () => {
+    const body = formatTrainStatus({
+      updatedAt: '2026-12-15T18:00:00.000Z',
+      next: 'Review the library preview.',
+      lastHandoff: 'Preview opened the library without moment reactions.',
+      slices: [
+        { pr: 516, state: 'waiting', title: 'Library', note: 'Open /reactions and confirm moment reactions are absent.' },
+        { pr: 400, state: 'on-train', title: 'Already merged', note: 'Confirmed.' },
+        { pr: 516, state: 'in-progress', title: 'Duplicate', note: 'Ignored.' },
+        { pr: 12, state: 'later', note: 'Ignored.' },
+      ],
+    });
+    const overview = buildWorkOverview({
+      train: pull({ number: 520, title: 'Ship Sunday', head: 'deploy-2026-12-21', body }),
+      slices: [
+        pull({ number: 517, title: 'Remixes', head: 'account-my-remixes', base: 'reactions-only-library' }),
+        pull({ number: 516, title: 'Library', head: 'reactions-only-library', base: 'deploy-2026-12-21' }),
+      ],
+      now: NOW,
+    });
+
+    expect(overview.train.ship_label).toBe('21 December 2026');
+    expect(overview.train.timing).toBe('6 days left.');
+    expect(overview.train.preview_url).toBe('https://deploy-preview-520--pure-reactions.netlify.app');
+    expect(overview.waiting.map((item) => item.number)).toEqual([516]);
+    expect(overview.waiting[0].note).toContain('/reactions');
+    expect(overview.in_progress.map((item) => item.number)).toEqual([517]);
+    expect(overview.in_progress[0].base).toBe('reactions-only-library');
+    expect(overview.train.on_train.map((item) => item.number)).toEqual([400]);
+    expect(overview.next).toBe('Review the library preview.');
+    expect(parseTrainStatus('<!-- train-status {')).toBeNull();
+  });
+
+  it('rejects a repository or site slug that is not a single safe name', () => {
+    expect(resolveWorkRepository('')).toBe('animyrch/pure-reactions');
+    expect(resolveWorkRepository('owner/repo')).toBe('owner/repo');
+    expect(resolveWorkRepository('https://github.com/owner/repo')).toBe('');
+    expect(resolvePreviewSite('')).toBe('pure-reactions');
+    expect(resolvePreviewSite('Pure Reactions')).toBe('');
+  });
+});
+
+describe('GET /api/admin/work', () => {
+  beforeEach(() => {
+    privateEnv.values = {
+      STATS_API_TOKEN: TOKEN,
+      STATS_EXCLUDED_UIDS: '',
+      STATS_ADMIN_UIDS: '',
+      WORK_GITHUB_TOKEN: '',
+      WORK_GITHUB_REPOSITORY: '',
+      WORK_PREVIEW_SITE: '',
+    };
+    adminState.adminAuth = { verifyIdToken: vi.fn() };
+    adminState.adminDb = null;
+    initializeFirebaseAdmin.mockClear();
+  });
+
+  afterEach(() => {
+    privateEnv.values = {};
+    adminState.adminAuth = null;
+    adminState.adminDb = null;
+    vi.unstubAllGlobals();
+  });
+
+  it('returns an empty 401 when the caller is not an admin', async () => {
+    const response = await GET({
+      request: new Request('https://purereactions.com/api/admin/work'),
+      fetch: vi.fn(),
+    });
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe('');
+    expect(initializeFirebaseAdmin).not.toHaveBeenCalled();
+
+    const wrong = await GET({
+      request: new Request('https://purereactions.com/api/admin/work', {
+        headers: { Authorization: 'Bearer wrong-token' },
+      }),
+      fetch: vi.fn(),
+    });
+    expect(wrong.status).toBe(401);
+    expect(await wrong.text()).toBe('');
+  });
+
+  it('returns the Sunday train without the GitHub response body', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const base = new URL(url).searchParams.get('base');
+      const pulls = base === 'prod'
+        ? [{
+          number: 520,
+          title: 'Ship Sunday 21 December 2026',
+          html_url: 'https://github.com/animyrch/pure-reactions/pull/520',
+          body: formatTrainStatus({
+            updatedAt: '2026-12-15T18:00:00.000Z',
+            next: 'Review the library preview.',
+            lastHandoff: 'Train opened.',
+            slices: [],
+          }),
+          head: { ref: 'deploy-2026-12-21' },
+          base: { ref: 'prod' },
+        }]
+        : [{
+          number: 516,
+          title: 'Open pure reactions without moment reactions.',
+          html_url: 'https://github.com/animyrch/pure-reactions/pull/516',
+          body: 'secret upstream detail',
+          head: { ref: 'reactions-only-library' },
+          base: { ref: 'deploy-2026-12-21' },
+        }];
+      return new Response(JSON.stringify(pulls), { status: 200 });
+    });
+
+    const response = await GET({
+      request: new Request('https://purereactions.com/api/admin/work', {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+      }),
+      fetch: fetchImpl,
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.train.number).toBe(520);
+    expect(body.train.branch).toBe('deploy-2026-12-21');
+    expect(body.train.preview_url).toBe('https://deploy-preview-520--pure-reactions.netlify.app');
+    expect(body.in_progress.map((item) => item.number)).toEqual([516]);
+    expect(JSON.stringify(body)).not.toContain('secret upstream detail');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('returns a calm error when GitHub cannot be read', async () => {
+    const response = await GET({
+      request: new Request('https://purereactions.com/api/admin/work', {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+      }),
+      fetch: vi.fn(async () => new Response('upstream exploded', { status: 502 })),
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: 'Could not read the release train.' });
+  });
+});
