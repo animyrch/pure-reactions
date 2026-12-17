@@ -246,7 +246,10 @@ Ensure these are set in your Netlify dashboard:
 - Firebase Admin SDK credentials (if needed for server functions)
 - `STATS_API_TOKEN` (server-side only) — bearer token for `GET /api/admin/stats`, at least 32 random bytes
 - `STATS_EXCLUDED_UIDS` (server-side only) — comma-separated UIDs left out of those counts
-- `STATS_ADMIN_UIDS` (server-side only, optional) — Firebase UIDs allowed to call that route with an ID token
+- `STATS_ADMIN_UIDS` (server-side only, optional) — Firebase UIDs allowed to call `GET /api/admin/stats` with an ID token
+- `WORK_GITHUB_TOKEN` (server-side only, optional) — GitHub token for the work overview. A public repository can be read without it
+- `WORK_GITHUB_REPOSITORY` (server-side only, optional) — `owner/name` for that overview. Defaults to `animyrch/pure-reactions`
+- `WORK_PREVIEW_SITE` (server-side only, optional) — Netlify site slug used in preview links. Defaults to `pure-reactions`
 
 ## License
 
