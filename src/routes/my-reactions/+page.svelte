@@ -12,9 +12,12 @@
 	import { FILTERS, TYPE_FILTERS } from '#lib/constants/filters.js';
 	import {
 		myReactionsLoads,
+		selectPureReactions,
+		selectRemixReactions,
 		selectUserMomentReactions,
 		withoutMomentReactions
 	} from '#lib/helpers/userMomentReactions.js';
+	import { canOfferEmptyMomentDelete } from '#lib/helpers/moments.js';
 	import { showToast } from '#lib/stores/toast.js';
 	import { TOASTS } from '#lib/constants/toasts.js';
 	import { pageStore } from "#lib/helpers/pageStore.js";
@@ -32,6 +35,7 @@ const page = pageStore();
 
 	let combinedItems = [];
 	let playlistItems = [];
+	let remixItems = [];
 	let momentReactionItems = [];
 	let createdMoments = [];
 	let isLoading = false;
@@ -42,21 +46,31 @@ const page = pageStore();
 	let deleteError = '';
 	const deletedKeys = new Set();
 
-	const itemKey = (item) =>
-		`${item?.type === 'playlist' ? 'playlist' : 'reaction'}:${item?.id || ''}`;
+	const itemKindName = (item) =>
+		item?.type === 'playlist' ? 'playlist' : item?.type === 'moment' ? 'moment' : 'reaction';
+
+	const itemKey = (item) => `${itemKindName(item)}:${item?.id || ''}`;
 
 	const itemTitle = (item) => {
 		const data = item?.data || {};
-
-		return typeof data.customReactionTitle === 'string' && data.customReactionTitle.trim() || typeof data.reactionVideoTitle === 'string' && data.reactionVideoTitle.trim() || typeof data.originalVideoTitle === 'string' && data.originalVideoTitle.trim() || (item?.type === 'playlist' ? 'this playlist' : 'this reaction');
+		const title =
+			(typeof data.title === 'string' && data.title.trim()) ||
+			(typeof data.customReactionTitle === 'string' && data.customReactionTitle.trim()) ||
+			(typeof data.reactionVideoTitle === 'string' && data.reactionVideoTitle.trim()) ||
+			(typeof data.originalVideoTitle === 'string' && data.originalVideoTitle.trim());
+		if (title) return title;
+		if (item?.type === 'playlist') return 'this playlist';
+		if (item?.type === 'moment') return 'this moment';
+		return 'this reaction';
 	};
 
-	$: pendingIsPlaylist = pendingDelete?.type === 'playlist';
+	$: pendingKind = itemKindName(pendingDelete);
 	
 	$: publishedFilter = $page.url.searchParams.get("published") || FILTERS.ALL;
 	$: typeFilter = $page.url.searchParams.get("type") || TYPE_FILTERS.ALL;
 	$: showingMoments = typeFilter === TYPE_FILTERS.MOMENTS_ONLY;
 	$: showingPlaylists = typeFilter === TYPE_FILTERS.PLAYLISTS_ONLY;
+	$: showingRemixes = typeFilter === TYPE_FILTERS.REMIXES_ONLY;
 
 	const askDelete = (item) => {
 		if (!item?.id || isDeleting) return;
@@ -86,17 +100,29 @@ const page = pageStore();
 		const target = pendingDelete;
 		if (!target?.id || isDeleting) return;
 
-		const kind = target.type === 'playlist' ? 'playlist' : 'reaction';
+		const kind = itemKindName(target);
 		isDeleting = true;
 		deleteError = '';
 		try {
 			await deleteOwnedContent({ kind, id: target.id });
 			if (destroyed) return;
-			deletedKeys.add(itemKey(target));
-			combinedItems = combinedItems.filter((item) => itemKey(item) !== itemKey(target));
-			playlistItems = playlistItems.filter((item) => itemKey(item) !== itemKey(target));
-			momentReactionItems = momentReactionItems.filter((item) => itemKey(item) !== itemKey(target));
-			showToast(kind === 'playlist' ? 'Playlist deleted.' : 'Reaction deleted.', TOASTS.SUCCESS);
+			const removedKey = itemKey(target);
+			deletedKeys.add(removedKey);
+			combinedItems = combinedItems.filter((item) => itemKey(item) !== removedKey);
+			playlistItems = playlistItems.filter((item) => itemKey(item) !== removedKey);
+			remixItems = remixItems.filter((item) => itemKey(item) !== removedKey);
+			momentReactionItems = momentReactionItems.filter((item) => itemKey(item) !== removedKey);
+			createdMoments = createdMoments.filter(
+				(moment) => itemKey({ type: 'moment', id: moment.id }) !== removedKey
+			);
+			if (kind === 'moment') {
+				const onDeletedMoment = (item) => item?.data?.momentId === target.id;
+				momentReactionItems = momentReactionItems.filter((item) => !onDeletedMoment(item));
+				combinedItems = combinedItems.filter((item) => !onDeletedMoment(item));
+			}
+			const deletedMessage =
+				kind === 'playlist' ? 'Playlist deleted.' : kind === 'moment' ? 'Moment deleted.' : 'Reaction deleted.';
+			showToast(deletedMessage, TOASTS.SUCCESS);
 			closeDeleteDialog();
 		} catch (error) {
 			console.error('Failed to delete content', error);
@@ -117,6 +143,7 @@ const page = pageStore();
 		isLoading = true;
 		combinedItems = [];
 		playlistItems = [];
+		remixItems = [];
 		momentReactionItems = [];
 		createdMoments = [];
 		clearTimeout(loadTimeout);
@@ -153,13 +180,18 @@ const page = pageStore();
 				const standaloneReactions = withoutMomentReactions(reactions).filter(
 					(item) => !deletedKeys.has(itemKey(item))
 				);
+				const pureReactions = selectPureReactions(standaloneReactions);
+				const remixReactions = selectRemixReactions(standaloneReactions);
 
 				momentReactionItems = visibleMomentReactions;
-				createdMoments = moments;
+				createdMoments = moments.filter(
+					(moment) => !deletedKeys.has(itemKey({ type: 'moment', id: moment.id }))
+				);
 				playlistItems = transformedPlaylists.filter((item) => !deletedKeys.has(itemKey(item)));
+				remixItems = remixReactions;
 				const reactionCards = requestedType === TYPE_FILTERS.ALL
 					? [...standaloneReactions, ...visibleMomentReactions]
-					: standaloneReactions;
+					: pureReactions;
 				combinedItems = reactionCards.filter((item) => !deletedKeys.has(itemKey(item)));
 				isLoading = false;
         }, 100);
@@ -195,7 +227,17 @@ const page = pageStore();
 				{:else if createdMoments.length}
 					<div class="grid grid-cols-1 gap-6 px-4 sm:grid-cols-2 lg:grid-cols-3">
 						{#each createdMoments as moment (moment.id)}
-							<MomentDiscoveryCard {moment} />
+							<MomentDiscoveryCard
+								{moment}
+								onDelete={canOfferEmptyMomentDelete(moment)
+									? () =>
+											askDelete({
+												id: moment.id,
+												type: 'moment',
+												data: { title: moment.title }
+											})
+									: null}
+							/>
 						{/each}
 					</div>
 				{:else}
@@ -215,6 +257,19 @@ const page = pageStore();
 					<p class="px-4 text-sm text-text-muted">No playlists yet.</p>
 				{/if}
 			</section>
+		{:else if showingRemixes}
+			<section aria-labelledby="my-remixes-heading">
+				<h2 id="my-remixes-heading" class="mb-4 px-4 text-xs uppercase tracking-[0.35em] text-text-muted">
+					Remixes
+				</h2>
+				{#if isLoading}
+					<ReactionsList reactions={[]} loading={true} heading="" />
+				{:else if remixItems.length}
+					<ReactionsList reactions={remixItems} heading="" onDelete={askDelete} />
+				{:else}
+					<p class="px-4 text-sm text-text-muted">No remixes yet.</p>
+				{/if}
+			</section>
 		{:else if isLoading}
 			<ReactionsList reactions={[]} loading={true} />
 		{:else}
@@ -230,10 +285,14 @@ const page = pageStore();
 		on:close={handleDialogClose}
 	>
 		<h2 id="delete-content-title" class="text-lg font-semibold">
-			{pendingIsPlaylist ? 'Delete this playlist?' : 'Delete this reaction?'}
+			{pendingKind === 'playlist'
+				? 'Delete this playlist?'
+				: pendingKind === 'moment'
+					? 'Delete this moment?'
+					: 'Delete this reaction?'}
 		</h2>
 		<p class="mt-3 text-sm text-text-muted">
-			{#if pendingIsPlaylist}
+			{#if pendingKind === 'playlist'}
 				{itemTitle(pendingDelete)} and the reactions in it will be removed. This cannot be undone.
 			{:else}
 				{itemTitle(pendingDelete)} will be removed. This cannot be undone.
