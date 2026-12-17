@@ -98,7 +98,7 @@ Before handing a slice to the user:
 - Push the branch and wait until the Netlify preview serves that commit.
 - Run the test steps in the browser on the deployed preview.
 - Send the pull request link, the preview link, what you tested, the short steps, and the one decision you need.
-- Use the GitHub deployment URL when Netlify posts one. Otherwise use `https://deploy-preview-<number>--pure-reactions.netlify.app`.
+- The preview link is the branch deploy: `https://<branch>--pure-reactions.netlify.app`. Deploy-preview hosts are not published on this site.
 
 Keep the Sunday pull request body current. End it with this block and update the block at every handoff. `/admin` reads it.
 
@@ -109,13 +109,13 @@ Keep the Sunday pull request body current. End it with this block and update the
   "next": "One recommended action.",
   "lastHandoff": "What was tested and what happened.",
   "slices": [
-    { "pr": 516, "state": "in-progress", "title": "Slice title", "note": "Short test note." }
+    { "pr": 516, "state": "in-progress", "title": "Slice title", "note": "Short test note.", "path": "/reactions" }
   ]
 }
 -->
 ```
 
-`state` is `waiting`, `in-progress`, or `on-train`. `waiting` means the preview was tested and needs the user. `on-train` means the slice was merged into the Sunday branch. Notes must not contain `-->`.
+`state` is `waiting`, `in-progress`, or `on-train`. `waiting` means the preview was tested and needs the user. `on-train` means the slice was merged into the Sunday branch. `path` is an optional page on that branch deploy, such as `/admin`. Notes must not contain `-->`.
 
 At the start of a session, and after each handoff, tell the user the train, what is waiting, and one recommended next action. Wait for a go before starting the next slice.
 

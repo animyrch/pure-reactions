@@ -3,6 +3,8 @@ const STATUS_START = '<!-- train-status';
 const SLICE_STATES = new Set(['waiting', 'in-progress', 'on-train']);
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SITE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const BRANCH_HOST_PATTERN = SITE_PATTERN;
+const PREVIEW_PATH_PATTERN = /^\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/;
 const DEFAULT_REPOSITORY = 'animyrch/pure-reactions';
 const DEFAULT_SITE = 'pure-reactions';
 const DEFAULT_NEXT_WITH_TRAIN = 'Confirm a slice that is waiting, or say which ticket to slice next.';
@@ -69,10 +71,23 @@ export function resolvePreviewSite(value) {
   return SITE_PATTERN.test(trimmed) ? trimmed : '';
 }
 
-export function previewUrl(number, site = DEFAULT_SITE) {
+export function previewPath(value) {
+  if (typeof value !== 'string') return '';
+  const path = value.trim();
+  if (!path || path === '/' || path.length > 200 || path.includes('..')) return '';
+  return PREVIEW_PATH_PATTERN.test(path) ? path : '';
+}
+
+export function branchHost(value) {
+  const ref = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return BRANCH_HOST_PATTERN.test(ref) ? ref : '';
+}
+
+export function branchPreviewUrl(branch, site = DEFAULT_SITE, path = '') {
   const slug = resolvePreviewSite(site);
-  if (!slug || !Number.isInteger(number) || number < 1) return '';
-  return `https://deploy-preview-${number}--${slug}.netlify.app`;
+  const ref = branchHost(branch);
+  if (!slug || !ref) return '';
+  return `https://${ref}--${slug}.netlify.app${previewPath(path)}`;
 }
 
 function githubPullUrl(repository, number) {
@@ -106,6 +121,8 @@ export function parseTrainStatus(body) {
         state: entry.state,
         title: cap(entry.title, 200),
         note: cap(entry.note, 500),
+        path: previewPath(entry.path),
+        branch: branchHost(entry.branch),
       });
       if (slices.length >= 30) break;
     }
@@ -187,7 +204,7 @@ function sliceRow(slice, mark, site) {
     number: slice.number,
     title: slice.title || mark?.title || `Pull request #${slice.number}`,
     url: slice.url,
-    preview_url: previewUrl(slice.number, site),
+    preview_url: branchPreviewUrl(slice.head, site, mark?.path),
     base: slice.base || '',
     note: mark?.note || '',
   };
@@ -223,7 +240,7 @@ export function buildWorkOverview({
       number: mark.pr,
       title: mark.title || `Pull request #${mark.pr}`,
       url: githubPullUrl(repo, mark.pr),
-      preview_url: previewUrl(mark.pr, previewSite),
+      preview_url: branchPreviewUrl(mark.branch, previewSite, mark.path),
       base: '',
       note: mark.note,
     });
@@ -250,7 +267,7 @@ export function buildWorkOverview({
       number: train.number,
       title: train.title || train.head,
       url: train.url || githubPullUrl(repo, train.number),
-      preview_url: previewUrl(train.number, previewSite),
+      preview_url: branchPreviewUrl(train.head, previewSite),
       on_train: onTrain,
     }
     : null;

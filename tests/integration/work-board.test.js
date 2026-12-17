@@ -93,7 +93,7 @@ describe('work overview', () => {
       next: 'Review the library preview.',
       lastHandoff: 'Preview opened the library without moment reactions.',
       slices: [
-        { pr: 516, state: 'waiting', title: 'Library', note: 'Open /reactions and confirm moment reactions are absent.' },
+        { pr: 516, state: 'waiting', title: 'Library', note: 'Open /reactions and confirm moment reactions are absent.', path: '/reactions' },
         { pr: 400, state: 'on-train', title: 'Already merged', note: 'Confirmed.' },
         { pr: 516, state: 'in-progress', title: 'Duplicate', note: 'Ignored.' },
         { pr: 12, state: 'later', note: 'Ignored.' },
@@ -110,14 +110,39 @@ describe('work overview', () => {
 
     expect(overview.train.ship_label).toBe('21 December 2026');
     expect(overview.train.timing).toBe('6 days left.');
-    expect(overview.train.preview_url).toBe('https://deploy-preview-520--pure-reactions.netlify.app');
+    expect(overview.train.preview_url).toBe('https://deploy-2026-12-21--pure-reactions.netlify.app');
     expect(overview.waiting.map((item) => item.number)).toEqual([516]);
     expect(overview.waiting[0].note).toContain('/reactions');
+    expect(overview.waiting[0].preview_url).toBe('https://reactions-only-library--pure-reactions.netlify.app/reactions');
     expect(overview.in_progress.map((item) => item.number)).toEqual([517]);
+    expect(overview.in_progress[0].preview_url).toBe('https://account-my-remixes--pure-reactions.netlify.app');
     expect(overview.in_progress[0].base).toBe('reactions-only-library');
     expect(overview.train.on_train.map((item) => item.number)).toEqual([400]);
     expect(overview.next).toBe('Review the library preview.');
     expect(parseTrainStatus('<!-- train-status {')).toBeNull();
+  });
+
+  it('opens a slice on its branch deploy, including one page', () => {
+    const body = formatTrainStatus({
+      updatedAt: '2026-12-15T18:00:00.000Z',
+      next: 'Confirm the overview.',
+      lastHandoff: 'Preview links use the branch deploy.',
+      slices: [
+        { pr: 521, state: 'waiting', title: 'Overview', note: 'Open the week.', path: '/admin' },
+        { pr: 518, state: 'in-progress', title: 'Dependency', note: '', path: 'https://evil.example/phish' },
+      ],
+    });
+    const overview = buildWorkOverview({
+      train: pull({ number: 520, title: 'Ship Sunday', head: 'deploy-2026-12-21', body }),
+      slices: [
+        pull({ number: 521, title: 'Overview', head: 'admin-work-overview', base: 'deploy-2026-12-21' }),
+        pull({ number: 518, title: 'Dependency', head: 'dependabot/example', base: 'deploy-2026-12-21' }),
+      ],
+      now: NOW,
+    });
+    expect(overview.waiting[0].preview_url).toBe('https://admin-work-overview--pure-reactions.netlify.app/admin');
+    expect(overview.in_progress[0].preview_url).toBe('');
+    expect(overview.train.preview_url).toBe('https://deploy-2026-12-21--pure-reactions.netlify.app');
   });
 
   it('rejects a repository or site slug that is not a single safe name', () => {
@@ -203,8 +228,11 @@ describe('GET /api/admin/work', () => {
     const body = await response.json();
     expect(body.train.number).toBe(520);
     expect(body.train.branch).toBe('deploy-2026-12-21');
-    expect(body.train.preview_url).toBe('https://deploy-preview-520--pure-reactions.netlify.app');
-    expect(body.in_progress.map((item) => item.number)).toEqual([516, 517]);
+    expect(body.train.preview_url).toBe('https://deploy-2026-12-21--pure-reactions.netlify.app');
+    expect(body.in_progress.map((item) => item.preview_url)).toEqual([
+      'https://reactions-only-library--pure-reactions.netlify.app',
+      'https://account-my-remixes--pure-reactions.netlify.app',
+    ]);
     expect(JSON.stringify(body)).not.toContain('secret upstream detail');
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
