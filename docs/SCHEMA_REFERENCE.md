@@ -647,6 +647,8 @@ const docRef = await addDoc(collection(db, 'reactions'), {
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 1.35 | 2026-12-17 | `preview_url` on `GET /api/admin/work` is the branch deploy, `https://<branch>--<site>.netlify.app`, plus an optional `path` from the train status. The route still stores nothing |
+| 1.34 | 2026-12-15 | `GET /api/admin/work` reads the open Sunday train from GitHub and stores nothing of its own. The response is the public train, so it does not use the stats admin allowlist. Its allowance is the `admin-work` bucket on the existing `rateLimits` collection |
 | 1.33 | 2026-12-02 | Moment playback links to `sourceReactionId` when that reaction exists and is not itself a moment reaction. The source does not have to be published |
 | 1.32 | 2026-11-21 | A moment reaction may store `sourceReactionId`, the full reaction it was sliced from. Moment playback links there when that reaction is published |
 | 1.31 | 2026-11-12 | `GET /api/admin/stats` leaves out `emirtablet@outlook.com` |
