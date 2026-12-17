@@ -42,16 +42,22 @@ async function commitOps(adminDb, ops, batchLimit) {
 	}
 }
 
-async function attachedMomentReactionCount(adminDb, reactionsCollection, momentId) {
+async function momentReactionsForDelete(adminDb, reactionsCollection, momentId, userId) {
 	const snapshot = await adminDb
 		.collection(reactionsCollection)
 		.where('momentId', '==', momentId)
 		.get();
-	let count = 0;
+	const blocking = [];
+	const ownerDrafts = [];
 	for (const reactionDoc of snapshot.docs) {
-		if (reactionDoc.data()?.isMomentReaction === true) count += 1;
+		const data = reactionDoc.data() || {};
+		if (data.isMomentReaction !== true) continue;
+		const published = data.isPublished === true;
+		const owned = data.reactorId === userId;
+		if (published || !owned) blocking.push(reactionDoc);
+		else ownerDrafts.push(reactionDoc);
 	}
-	return count;
+	return { blocking, ownerDrafts };
 }
 
 async function recountMoments(adminDb, reactionsCollection, momentsCollection, momentIds) {
@@ -165,7 +171,8 @@ async function clearReactionFromPlaylistOp(adminDb, playlistsCollection, userId,
  * Delete one reaction, playlist, queue, or empty moment owned by userId.
  * A playlist delete also deletes the owner's reactions in that playlist.
  * A queue delete removes the queue document only; items stay as their own docs.
- * A moment delete is refused while any moment reaction, published or not, points at it.
+ * A moment delete is refused while a published moment reaction, or someone else's moment reaction, points at it.
+ * The owner's unpublished moment reactions on that moment are deleted with it.
  * Returns { ok: true, deletedReactionIds, deletedMomentId } or { ok: false, status, error }.
  */
 export async function deleteOwnedContent({
@@ -216,13 +223,22 @@ export async function deleteOwnedContent({
 		if (momentData.creatorId !== userId) {
 			return { ok: false, status: 403, error: 'You can only delete your own moments.' };
 		}
-		const attached = await attachedMomentReactionCount(adminDb, reactionsCollection, contentId);
-		if (attached > 0) {
+		const attached = await momentReactionsForDelete(
+			adminDb,
+			reactionsCollection,
+			contentId,
+			userId
+		);
+		if (attached.blocking.length > 0) {
 			return {
 				ok: false,
 				status: 409,
 				error: 'This moment still has reactions.'
 			};
+		}
+		for (const draft of attached.ownerDrafts) {
+			deletedReactionIds.push(draft.id);
+			ops.push({ type: 'delete', ref: draft.ref });
 		}
 		ops.push({ type: 'delete', ref: momentRef });
 	} else if (contentKind === 'playlist') {

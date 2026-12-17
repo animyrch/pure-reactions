@@ -373,3 +373,55 @@ test('a signed-in user can delete a moment they created when it has no moment re
 	await expect.poll(async () => (await readDoc(MOMENT_COLLECTION, emptyMomentId)).status).toBe(404);
 	expect((await readDoc(MOMENT_COLLECTION, filledMomentId)).status).toBe(200);
 });
+
+test('the owner can delete an empty moment from its page, including their unpublished draft', async ({ page }) => {
+	test.setTimeout(90000);
+	const stamp = Date.now();
+	const email = `delete-moment-page-${stamp}@example.com`;
+	const momentTitle = `Page moment ${stamp}`;
+	const createdAt = new Date().toISOString();
+
+	await signUp(page, email);
+	await verifyEmail(email);
+	await page.getByRole('button', { name: 'I’ve verified my account' }).first().click();
+	await expect(page).toHaveURL(/\/$/, { timeout: 20000 });
+
+	const owner = await signInRest(email);
+	await seedAgeConfirmation(owner.localId);
+	const momentId = `page-moment-${stamp}`;
+	const draftId = `page-draft-${stamp}`;
+	await createDoc(owner.idToken, MOMENT_COLLECTION, momentId, {
+		creatorId: field.str(owner.localId),
+		title: field.str(momentTitle),
+		originalVideoId: field.str('abcdefghijk'),
+		originalVideoTitle: field.str('Original video'),
+		originalVideoUrl: field.str('https://www.youtube.com/watch?v=abcdefghijk'),
+		momentTimeSeconds: field.int(12),
+		reactionCount: field.int(0),
+		createdAt: field.time(createdAt)
+	});
+	await createDoc(owner.idToken, REACTION_COLLECTION, draftId, {
+		reactorId: field.str(owner.localId),
+		isMomentReaction: field.bool(true),
+		momentId: field.str(momentId),
+		isPublished: field.bool(false),
+		reactionVideoTitle: field.str(`Draft on ${momentTitle}`),
+		reactionVideoId: field.str('dQw4w9WgxcQ'),
+		originalVideoId: field.str('abcdefghijk'),
+		originalVideoTitle: field.str('Original video'),
+		createdAt: field.time(createdAt)
+	});
+
+	await page.goto(`/moments/${momentId}`);
+	await expect(page.getByRole('heading', { name: momentTitle })).toBeVisible({ timeout: 15000 });
+	await expect(page.getByText('No reactions yet. Add the first reaction for this moment.')).toBeVisible();
+	await page.getByRole('button', { name: `Delete moment: ${momentTitle}` }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('heading', { name: 'Delete this moment?' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByText('Moment deleted.')).toBeVisible();
+	await expect(page).toHaveURL(/\/moments$/, { timeout: 15000 });
+
+	await expect.poll(async () => (await readDoc(MOMENT_COLLECTION, momentId)).status).toBe(404);
+	await expect.poll(async () => (await readDoc(REACTION_COLLECTION, draftId)).status).toBe(404);
+});

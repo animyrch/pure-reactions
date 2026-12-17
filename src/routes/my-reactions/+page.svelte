@@ -115,6 +115,11 @@ const page = pageStore();
 			createdMoments = createdMoments.filter(
 				(moment) => itemKey({ type: 'moment', id: moment.id }) !== removedKey
 			);
+			if (kind === 'moment') {
+				const onDeletedMoment = (item) => item?.data?.momentId === target.id;
+				momentReactionItems = momentReactionItems.filter((item) => !onDeletedMoment(item));
+				combinedItems = combinedItems.filter((item) => !onDeletedMoment(item));
+			}
 			const deletedMessage =
 				kind === 'playlist' ? 'Playlist deleted.' : kind === 'moment' ? 'Moment deleted.' : 'Reaction deleted.';
 			showToast(deletedMessage, TOASTS.SUCCESS);

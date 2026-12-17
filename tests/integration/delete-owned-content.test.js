@@ -336,33 +336,67 @@ describe('deleteOwnedContent', () => {
 		expect(db.read('userData', ownerId).bookmarks).toEqual(['plain']);
 	});
 
-	it('keeps a moment that still has a moment reaction', async () => {
+	it('deletes an owned moment and the owner drafts left on it', async () => {
 		const db = createMemoryDb();
-		db.seed('moments', 'busy-moment', { creatorId: ownerId, reactionCount: 0 });
+		db.seed('moments', 'quiet-moment', { creatorId: ownerId, title: 'Quiet', reactionCount: 0 });
 		db.seed('reactions', 'draft', {
 			reactorId: ownerId,
+			momentId: 'quiet-moment',
+			isMomentReaction: true,
+			isPublished: false
+		});
+		db.seed('queues', 'my-queue', {
+			ownerId,
+			items: [{ type: 'reaction', id: 'draft' }]
+		});
+		db.seed('userData', ownerId, { bookmarks: ['draft'] });
+
+		const result = await deleteOwnedContent({
+			adminDb: db,
+			userId: ownerId,
+			kind: 'moment',
+			id: 'quiet-moment',
+			collections
+		});
+
+		expect(result).toMatchObject({
+			ok: true,
+			deletedReactionIds: ['draft'],
+			deletedMomentId: 'quiet-moment'
+		});
+		expect(db.read('moments', 'quiet-moment')).toBeUndefined();
+		expect(db.read('reactions', 'draft')).toBeUndefined();
+		expect(db.read('queues', 'my-queue').items).toEqual([]);
+		expect(db.read('userData', ownerId).bookmarks).toEqual([]);
+	});
+
+	it('keeps a moment that still has a published reaction or someone else\'s draft', async () => {
+		const db = createMemoryDb();
+		db.seed('moments', 'busy-moment', { creatorId: ownerId, reactionCount: 0 });
+		db.seed('reactions', 'their-draft', {
+			reactorId: otherId,
 			momentId: 'busy-moment',
 			isMomentReaction: true,
 			isPublished: false
 		});
 
-		const unpublished = await deleteOwnedContent({
+		const someoneElse = await deleteOwnedContent({
 			adminDb: db,
 			userId: ownerId,
 			kind: 'moment',
 			id: 'busy-moment',
 			collections
 		});
-		expect(unpublished).toMatchObject({
+		expect(someoneElse).toMatchObject({
 			ok: false,
 			status: 409,
 			error: 'This moment still has reactions.'
 		});
 		expect(db.read('moments', 'busy-moment')?.creatorId).toBe(ownerId);
-		expect(db.read('reactions', 'draft')?.isMomentReaction).toBe(true);
+		expect(db.read('reactions', 'their-draft')?.reactorId).toBe(otherId);
 
 		db.seed('reactions', 'live', {
-			reactorId: otherId,
+			reactorId: ownerId,
 			momentId: 'busy-moment',
 			isMomentReaction: true,
 			isPublished: true
@@ -375,7 +409,7 @@ describe('deleteOwnedContent', () => {
 			collections
 		});
 		expect(published).toMatchObject({ ok: false, status: 409 });
-		expect(db.read('reactions', 'live')?.reactorId).toBe(otherId);
+		expect(db.read('reactions', 'live')?.isPublished).toBe(true);
 		expect(db.commits).toBe(0);
 	});
 

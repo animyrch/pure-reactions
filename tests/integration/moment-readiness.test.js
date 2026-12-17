@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertMomentReady,
+  canDeleteOwnedEmptyMoment,
   canOfferEmptyMomentDelete,
   displayedMomentReactionCount,
   mergeUnindexedMomentHits,
@@ -33,6 +34,21 @@ describe('moment readiness', () => {
     expect(canOfferEmptyMomentDelete({ reactionCount: 0 })).toBe(true);
     expect(canOfferEmptyMomentDelete({})).toBe(true);
     expect(canOfferEmptyMomentDelete({ reactionCount: 1 })).toBe(false);
+    expect(canDeleteOwnedEmptyMoment({
+      creatorId: 'owner',
+      viewerId: 'owner',
+      publishedReactionCount: 0
+    })).toBe(true);
+    expect(canDeleteOwnedEmptyMoment({
+      creatorId: 'owner',
+      viewerId: 'other',
+      publishedReactionCount: 0
+    })).toBe(false);
+    expect(canDeleteOwnedEmptyMoment({
+      creatorId: 'owner',
+      viewerId: 'owner',
+      publishedReactionCount: 1
+    })).toBe(false);
   });
 
   it('rejects a moment that is missing one of the three requirements', () => {
