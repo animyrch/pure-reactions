@@ -142,7 +142,7 @@ Discoverable emotional/event anchors on original content. A moment is not a clip
 | `createdAt` | Timestamp | Yes | Creation timestamp |
 | `updatedAt` | Timestamp | Yes | Last update timestamp |
 
-**Note:** Moments do not have `isPublished`; they are visible in discovery immediately after creation.
+**Note:** Moments do not have `isPublished`; they are visible in discovery immediately after creation. The owner can delete a moment only while no reaction with `isMomentReaction: true` points at it. Published and unpublished moment reactions both keep the moment. That check counts those reactions. Stored `reactionCount` does not decide.
 
 ---
 
@@ -647,6 +647,7 @@ const docRef = await addDoc(collection(db, 'reactions'), {
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 1.34 | 2026-12-17 | An owner can delete a moment only while no moment reaction, published or unpublished, points at it. The check counts those reactions. Stored `reactionCount` does not decide |
 | 1.33 | 2026-12-02 | Moment playback links to `sourceReactionId` when that reaction exists and is not itself a moment reaction. The source does not have to be published |
 | 1.32 | 2026-11-21 | A moment reaction may store `sourceReactionId`, the full reaction it was sliced from. Moment playback links there when that reaction is published |
 | 1.31 | 2026-11-12 | `GET /api/admin/stats` leaves out `emirtablet@outlook.com` |

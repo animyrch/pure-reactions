@@ -300,3 +300,76 @@ test('my reactions can delete a reaction or a playlist', async ({ page }) => {
 	const moment = await readDoc(MOMENT_COLLECTION, momentId);
 	expect(moment.payload.fields?.reactionCount?.integerValue).toBe('1');
 });
+
+test('a signed-in user can delete a moment they created when it has no moment reactions', async ({ page }) => {
+	test.setTimeout(90000);
+	const stamp = Date.now();
+	const email = `delete-empty-moment-${stamp}@example.com`;
+	const emptyTitle = `Empty moment ${stamp}`;
+	const filledTitle = `Filled moment ${stamp}`;
+	const createdAt = new Date().toISOString();
+
+	await signUp(page, email);
+	await verifyEmail(email);
+	await page.getByRole('button', { name: 'I’ve verified my account' }).first().click();
+	await expect(page).toHaveURL(/\/$/, { timeout: 20000 });
+
+	const owner = await signInRest(email);
+	await seedAgeConfirmation(owner.localId);
+	const emptyMomentId = `empty-moment-${stamp}`;
+	const filledMomentId = `filled-moment-${stamp}`;
+	const momentFields = (title, reactionCount) => ({
+		creatorId: field.str(owner.localId),
+		title: field.str(title),
+		originalVideoId: field.str('abcdefghijk'),
+		originalVideoTitle: field.str('Original video'),
+		originalVideoUrl: field.str('https://www.youtube.com/watch?v=abcdefghijk'),
+		momentTimeSeconds: field.int(12),
+		reactionCount: field.int(reactionCount),
+		createdAt: field.time(createdAt)
+	});
+	await createDoc(owner.idToken, MOMENT_COLLECTION, emptyMomentId, momentFields(emptyTitle, 0));
+	await createDoc(owner.idToken, MOMENT_COLLECTION, filledMomentId, momentFields(filledTitle, 1));
+	await createDoc(owner.idToken, REACTION_COLLECTION, `filled-reaction-${stamp}`, {
+		reactorId: field.str(owner.localId),
+		isMomentReaction: field.bool(true),
+		momentId: field.str(filledMomentId),
+		isPublished: field.bool(true),
+		reactionVideoTitle: field.str(`Reaction on ${filledTitle}`),
+		reactionVideoId: field.str('dQw4w9WgxcQ'),
+		originalVideoId: field.str('abcdefghijk'),
+		originalVideoTitle: field.str('Original video'),
+		createdAt: field.time(createdAt)
+	});
+
+	await page.goto('/moments');
+	const catalogueCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: emptyTitle }) });
+	await expect(catalogueCard).toBeVisible({ timeout: 15000 });
+	await expect(catalogueCard.getByRole('button', { name: `Delete moment: ${emptyTitle}` })).toHaveCount(0);
+	await expect(catalogueCard.getByRole('button', { name: 'Add Reaction to Moment' })).toBeVisible();
+
+	await page.goto('/account');
+	await expect(page.locator('html')).toHaveAttribute('data-hydrated', 'true');
+	await page.getByRole('link', { name: 'See Your Moments' }).click();
+	await expect(page).toHaveURL(/\/my-reactions\?type=moments$/, { timeout: 15000 });
+	await expect(page.getByRole('heading', { name: 'Moments you created' })).toBeVisible();
+
+	const emptyCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: emptyTitle }) });
+	const filledCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: filledTitle }) });
+	await expect(emptyCard).toBeVisible({ timeout: 15000 });
+	await expect(filledCard).toBeVisible();
+	await expect(emptyCard.getByRole('button', { name: `Delete moment: ${emptyTitle}` })).toBeVisible();
+	await expect(filledCard.getByRole('button', { name: `Delete moment: ${filledTitle}` })).toHaveCount(0);
+
+	await emptyCard.getByRole('button', { name: `Delete moment: ${emptyTitle}` }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('heading', { name: 'Delete this moment?' })).toBeVisible();
+	await expect(dialog.getByText(`${emptyTitle} will be removed.`)).toBeVisible();
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByText('Moment deleted.')).toBeVisible();
+	await expect(page.getByRole('heading', { name: emptyTitle })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: filledTitle })).toBeVisible();
+
+	await expect.poll(async () => (await readDoc(MOMENT_COLLECTION, emptyMomentId)).status).toBe(404);
+	expect((await readDoc(MOMENT_COLLECTION, filledMomentId)).status).toBe(200);
+});

@@ -312,6 +312,103 @@ describe('deleteOwnedContent', () => {
 		expect(db.commits).toBe(0);
 	});
 
+	it('deletes an owned moment that has no moment reactions', async () => {
+		const db = createMemoryDb();
+		db.seed('moments', 'empty-moment', { creatorId: ownerId, title: 'Quiet', reactionCount: 4 });
+		db.seed('reactions', 'plain', {
+			reactorId: ownerId,
+			momentId: 'empty-moment',
+			isMomentReaction: false
+		});
+		db.seed('userData', ownerId, { bookmarks: ['plain'] });
+
+		const result = await deleteOwnedContent({
+			adminDb: db,
+			userId: ownerId,
+			kind: 'moment',
+			id: 'empty-moment',
+			collections
+		});
+
+		expect(result).toMatchObject({ ok: true, deletedReactionIds: [], deletedMomentId: 'empty-moment' });
+		expect(db.read('moments', 'empty-moment')).toBeUndefined();
+		expect(db.read('reactions', 'plain')?.reactorId).toBe(ownerId);
+		expect(db.read('userData', ownerId).bookmarks).toEqual(['plain']);
+	});
+
+	it('keeps a moment that still has a moment reaction', async () => {
+		const db = createMemoryDb();
+		db.seed('moments', 'busy-moment', { creatorId: ownerId, reactionCount: 0 });
+		db.seed('reactions', 'draft', {
+			reactorId: ownerId,
+			momentId: 'busy-moment',
+			isMomentReaction: true,
+			isPublished: false
+		});
+
+		const unpublished = await deleteOwnedContent({
+			adminDb: db,
+			userId: ownerId,
+			kind: 'moment',
+			id: 'busy-moment',
+			collections
+		});
+		expect(unpublished).toMatchObject({
+			ok: false,
+			status: 409,
+			error: 'This moment still has reactions.'
+		});
+		expect(db.read('moments', 'busy-moment')?.creatorId).toBe(ownerId);
+		expect(db.read('reactions', 'draft')?.isMomentReaction).toBe(true);
+
+		db.seed('reactions', 'live', {
+			reactorId: otherId,
+			momentId: 'busy-moment',
+			isMomentReaction: true,
+			isPublished: true
+		});
+		const published = await deleteOwnedContent({
+			adminDb: db,
+			userId: ownerId,
+			kind: 'moment',
+			id: 'busy-moment',
+			collections
+		});
+		expect(published).toMatchObject({ ok: false, status: 409 });
+		expect(db.read('reactions', 'live')?.reactorId).toBe(otherId);
+		expect(db.commits).toBe(0);
+	});
+
+	it('does not delete another user\'s empty moment', async () => {
+		const db = createMemoryDb();
+		db.seed('moments', 'their-moment', { creatorId: otherId, reactionCount: 0 });
+
+		const result = await deleteOwnedContent({
+			adminDb: db,
+			userId: ownerId,
+			kind: 'moment',
+			id: 'their-moment',
+			collections
+		});
+
+		expect(result).toMatchObject({ ok: false, status: 403 });
+		expect(db.read('moments', 'their-moment')?.creatorId).toBe(otherId);
+		expect(db.commits).toBe(0);
+	});
+
+	it('rejects a missing moment', async () => {
+		const db = createMemoryDb();
+		const result = await deleteOwnedContent({
+			adminDb: db,
+			userId: ownerId,
+			kind: 'moment',
+			id: 'missing-moment',
+			collections
+		});
+		expect(result).toMatchObject({ ok: false, status: 404, error: 'Moment not found.' });
+		expect(db.commits).toBe(0);
+	});
+
 	it('does not delete another user\'s playlist', async () => {
 		const db = createMemoryDb();
 		db.seed('playlists', 'their-playlist', {

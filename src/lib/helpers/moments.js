@@ -39,6 +39,18 @@ export const assertMomentReady = ({ title, originalVideoUrl, momentTimeSeconds }
   };
 };
 
+/** Stored catalogue count. A missing count is shown as zero. */
+export const displayedMomentReactionCount = (moment) => {
+  const count = Number(moment?.reactionCount);
+  return Number.isFinite(count) ? count : 0;
+};
+
+/**
+ * My Reactions can offer delete when the card already says zero.
+ * The server still counts live moment reactions before it removes the moment.
+ */
+export const canOfferEmptyMomentDelete = (moment) => displayedMomentReactionCount(moment) <= 0;
+
 export const momentMatchesQuery = (moment, query) => {
   const needle = trimmedString(query).toLowerCase();
   if (!needle) return true;
