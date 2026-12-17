@@ -7,6 +7,7 @@ export const FILTERS = {
 export const TYPE_FILTERS = {
     ALL: 'all',
     REACTIONS_ONLY: 'reactions',
+    REMIXES_ONLY: 'remixes',
     PLAYLISTS_ONLY: 'playlists',
     MOMENTS_ONLY: 'moments'
 };

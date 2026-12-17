@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FILTERS, TYPE_FILTERS } from '#lib/constants/filters.js';
 import {
     myReactionsLoads,
+    selectPureReactions,
+    selectRemixReactions,
     selectUserMomentReactions,
     withoutMomentReactions
 } from '#lib/helpers/userMomentReactions.js';
@@ -82,5 +84,28 @@ describe('my moment reactions', () => {
         });
         expect(myReactionsLoads(TYPE_FILTERS.REACTIONS_ONLY).momentReactions).toBe(false);
         expect(myReactionsLoads(TYPE_FILTERS.REACTIONS_ONLY).playlists).toBe(false);
+        expect(myReactionsLoads(TYPE_FILTERS.REMIXES_ONLY)).toEqual({
+            reactions: true,
+            playlists: false,
+            momentReactions: false,
+            createdMoments: false
+        });
+    });
+
+    it('keeps remixes off the pure reaction list', () => {
+        const items = [
+            reaction('full', { playlistId: '', isPublished: true }),
+            reaction('remix', { playlistId: '', remixMode: true, isPublished: true }),
+            reaction('moment-remix', {
+                isMomentReaction: true,
+                momentId: 'moment-1',
+                remixMode: true,
+                isPublished: true
+            })
+        ];
+
+        expect(selectPureReactions(items).map((item) => item.id)).toEqual(['full']);
+        expect(selectRemixReactions(items).map((item) => item.id)).toEqual(['remix']);
+        expect(selectUserMomentReactions(items).map((item) => item.id)).toEqual(['moment-remix']);
     });
 });

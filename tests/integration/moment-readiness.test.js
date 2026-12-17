@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertMomentReady,
+  canDeleteOwnedEmptyMoment,
+  canOfferEmptyMomentDelete,
+  displayedMomentReactionCount,
   mergeUnindexedMomentHits,
   momentMatchesQuery,
   shouldListMomentsFromFirestore
@@ -23,6 +26,29 @@ describe('moment readiness', () => {
         reactionCount: 0
       }
     });
+  });
+
+  it('offers delete only when the stored reaction count is already zero', () => {
+    expect(displayedMomentReactionCount({})).toBe(0);
+    expect(displayedMomentReactionCount({ reactionCount: 'nope' })).toBe(0);
+    expect(canOfferEmptyMomentDelete({ reactionCount: 0 })).toBe(true);
+    expect(canOfferEmptyMomentDelete({})).toBe(true);
+    expect(canOfferEmptyMomentDelete({ reactionCount: 1 })).toBe(false);
+    expect(canDeleteOwnedEmptyMoment({
+      creatorId: 'owner',
+      viewerId: 'owner',
+      publishedReactionCount: 0
+    })).toBe(true);
+    expect(canDeleteOwnedEmptyMoment({
+      creatorId: 'owner',
+      viewerId: 'other',
+      publishedReactionCount: 0
+    })).toBe(false);
+    expect(canDeleteOwnedEmptyMoment({
+      creatorId: 'owner',
+      viewerId: 'owner',
+      publishedReactionCount: 1
+    })).toBe(false);
   });
 
   it('rejects a moment that is missing one of the three requirements', () => {

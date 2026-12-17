@@ -166,6 +166,7 @@ test('a signed-in user can find their moment reactions from account', async ({ p
 	await page.goto('/account');
 	await page.getByRole('link', { name: 'See Your Moments' }).click();
 	await expect(page).toHaveURL(/\/my-reactions\?type=moments$/, { timeout: 15000 });
+	await expect(page.locator('#type-filter option[value="moments"]')).toHaveText('Moments Only');
 	await expect(page.getByRole('heading', { name: 'Moment reactions' })).toBeVisible();
 	await expect(page.getByRole('link', { name: `Open moment reaction: ${momentReactionTitle}` })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Moments you created' })).toBeVisible();

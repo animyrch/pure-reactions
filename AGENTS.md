@@ -161,6 +161,7 @@ Priority:
 - Whenever new objects are created in Firebase, Algolia, or any backend service, add their schema to the schema doc.
 - When manipulating or using existing objects from external services, always refer to the schema doc to avoid hallucinating properties.
 - Keep the `## Version History` section in `docs/SCHEMA_REFERENCE.md` updated whenever schemas change.
+- When that version history conflicts, keep every row from both sides. Leave the base branch's version numbers as they are. Number each incoming row after the highest version on the base, newest first. Do not reuse a number, and do not drop a row to force the numbers to match.
 
 ## 12 — Logic placement & small-file strategy
 1. **Composables orchestrate** — keep `use*` composables responsible for lifecycle hooks, store wiring, Firebase calls, YT players, and UI helpers. They should stay stateful and thin.
