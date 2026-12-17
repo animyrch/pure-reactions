@@ -159,6 +159,7 @@ export function normalizePullRequest(pull) {
     body: typeof pull?.body === 'string' ? pull.body : '',
     head: cap(head, 200),
     base: cap(base, 200),
+    conflicts: pull?.mergeable_state === 'dirty' || pull?.conflicts === true,
   };
 }
 
@@ -207,6 +208,7 @@ function sliceRow(slice, mark, site) {
     preview_url: branchPreviewUrl(slice.head, site, mark?.path),
     base: slice.base || '',
     note: mark?.note || '',
+    conflicts: slice.conflicts === true,
   };
 }
 
@@ -243,6 +245,7 @@ export function buildWorkOverview({
       preview_url: branchPreviewUrl(mark.branch, previewSite, mark.path),
       base: '',
       note: mark.note,
+      conflicts: false,
     });
   }
 
@@ -269,6 +272,7 @@ export function buildWorkOverview({
       url: train.url || githubPullUrl(repo, train.number),
       preview_url: branchPreviewUrl(train.head, previewSite),
       on_train: onTrain,
+      conflicts: train.conflicts === true,
     }
     : null;
 

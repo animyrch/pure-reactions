@@ -127,7 +127,7 @@ Priority:
 4. The next unblocked slice of the active ticket. `Mandatory` before `enhancement`, before `nice to have`.
 5. A pipeline change only after the same snag happens twice.
 
-`/admin` is the overview. It reads this block and the open pull requests. It stores nothing of its own. The train is already public, so the page does not use the stats admin allowlist.
+`/admin` is the overview. It reads this block and the open pull requests. It stores nothing of its own. The train is already public, so the page does not use the stats admin allowlist. When GitHub reports `mergeable_state` `dirty`, the page says that pull request has conflicts. A blocked review or a failing check is not a conflict.
 ## Reaction Pipeline
 - Recording flow (`routes/backend/+page.svelte`) streams YouTube via IFrame API, logs state/volume/playback maps to Firestore using `updateFirebaseDocument`.
 - Timelines accept legacy object maps and new array formats; helpers in `lib/helpers/reaction.js` auto-detect both—preserve compatibility when writing data.

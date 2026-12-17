@@ -96,6 +96,9 @@
           <p class="mt-3 text-lg text-text-primary">{board.train.ship_label}</p>
           <p class="mt-1 text-sm text-text-secondary">{board.train.timing}</p>
           <p class="mt-3 text-sm text-text-muted">{board.train.branch}</p>
+          {#if board.train.conflicts}
+            <p class="mt-3 text-sm text-danger" role="status">This pull request has conflicts.</p>
+          {/if}
           <div class="mt-4 flex flex-wrap gap-4 text-sm">
             <a class="text-accent underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus" href={board.train.url}>Train pull request {board.train.number}</a>
             <a class="text-accent underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus" href={board.train.preview_url}>Train preview</a>
@@ -125,6 +128,9 @@
             {#each board.waiting as item (item.number)}
               <li>
                 <p class="text-text-primary">{item.title}</p>
+                {#if item.conflicts}
+                  <p class="mt-2 text-sm text-danger" role="status">This pull request has conflicts.</p>
+                {/if}
                 <div class="mt-2 flex flex-wrap gap-4 text-sm">
                   <a class="text-accent underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus" href={item.url}>Pull request {item.number}</a>
                   {#if item.preview_url}
@@ -152,6 +158,9 @@
             {#each board.in_progress as item (item.number)}
               <li>
                 <p class="text-text-primary">{item.title}</p>
+                {#if item.conflicts}
+                  <p class="mt-2 text-sm text-danger" role="status">This pull request has conflicts.</p>
+                {/if}
                 <div class="mt-2 flex flex-wrap gap-4 text-sm">
                   <a class="text-accent underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus" href={item.url}>Pull request {item.number}</a>
                   {#if item.preview_url}

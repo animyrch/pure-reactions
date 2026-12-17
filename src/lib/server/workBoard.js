@@ -32,6 +32,43 @@ async function fetchOpenPulls({ fetchImpl, headers, repository }) {
   }
 }
 
+async function fetchMergeableState({ fetchImpl, headers, repository, number }) {
+  const url = `https://api.github.com/repos/${repository}/pulls/${number}`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let response;
+    try {
+      response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(8000) });
+    } catch {
+      return '';
+    }
+    if (!response?.ok) return '';
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      return '';
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return '';
+    const state = typeof payload.mergeable_state === 'string' ? payload.mergeable_state : '';
+    if (state || attempt === 1) return state;
+  }
+  return '';
+}
+
+async function applyConflictState({ pulls, fetchImpl, headers, repository }) {
+  const states = new Map();
+  await Promise.all(pulls.map(async (pull) => {
+    const state = await fetchMergeableState({
+      fetchImpl,
+      headers,
+      repository,
+      number: pull.number,
+    });
+    states.set(pull.number, state);
+  }));
+  return pulls.map((pull) => ({ ...pull, conflicts: states.get(pull.number) === 'dirty' }));
+}
+
 export async function loadWorkOverview({ fetchImpl = fetch, now = new Date() } = {}) {
   const repository = resolveWorkRepository(readEnv(WORK_GITHUB_REPOSITORY, 'WORK_GITHUB_REPOSITORY'));
   const site = resolvePreviewSite(readEnv(WORK_PREVIEW_SITE, 'WORK_PREVIEW_SITE'));
@@ -48,8 +85,17 @@ export async function loadWorkOverview({ fetchImpl = fetch, now = new Date() } =
   const openPulls = await fetchOpenPulls({ fetchImpl, headers, repository });
   if (!openPulls.ok) return { ok: false, overview: null };
   const pulls = openPulls.pulls.map(normalizePullRequest).filter((pull) => pull.number);
-  const train = selectTrainPullRequest(pulls.filter((pull) => pull.base === 'prod'));
-  const slices = train?.head ? selectStackPullRequests(pulls, train.head) : [];
+  const selectedTrain = selectTrainPullRequest(pulls.filter((pull) => pull.base === 'prod'));
+  const selectedSlices = selectedTrain?.head ? selectStackPullRequests(pulls, selectedTrain.head) : [];
+  const detailed = await applyConflictState({
+    pulls: [selectedTrain, ...selectedSlices].filter((pull) => pull?.number),
+    fetchImpl,
+    headers,
+    repository,
+  });
+  const byNumber = new Map(detailed.map((pull) => [pull.number, pull]));
+  const train = selectedTrain ? byNumber.get(selectedTrain.number) || selectedTrain : null;
+  const slices = selectedSlices.map((slice) => byNumber.get(slice.number) || slice);
 
   return {
     ok: true,
