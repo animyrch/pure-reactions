@@ -1,10 +1,9 @@
 const DEFAULT_BATCH_LIMIT = 450;
 
-const OWNED_CONTENT_KINDS = new Set(['reaction', 'playlist', 'queue']);
+const OWNED_CONTENT_KINDS = new Set(['reaction', 'playlist', 'queue', 'moment']);
 
 const itemKind = (kind) => {
-	if (kind === 'playlist') return 'playlist';
-	if (kind === 'queue') return 'queue';
+	if (kind === 'playlist' || kind === 'queue' || kind === 'moment') return kind;
 	return 'reaction';
 };
 
@@ -41,6 +40,24 @@ async function commitOps(adminDb, ops, batchLimit) {
 		}
 		await batch.commit();
 	}
+}
+
+async function momentReactionsForDelete(adminDb, reactionsCollection, momentId, userId) {
+	const snapshot = await adminDb
+		.collection(reactionsCollection)
+		.where('momentId', '==', momentId)
+		.get();
+	const blocking = [];
+	const ownerDrafts = [];
+	for (const reactionDoc of snapshot.docs) {
+		const data = reactionDoc.data() || {};
+		if (data.isMomentReaction !== true) continue;
+		const published = data.isPublished === true;
+		const owned = data.reactorId === userId;
+		if (published || !owned) blocking.push(reactionDoc);
+		else ownerDrafts.push(reactionDoc);
+	}
+	return { blocking, ownerDrafts };
 }
 
 async function recountMoments(adminDb, reactionsCollection, momentsCollection, momentIds) {
@@ -151,10 +168,12 @@ async function clearReactionFromPlaylistOp(adminDb, playlistsCollection, userId,
 }
 
 /**
- * Delete one reaction, playlist, or queue owned by userId.
+ * Delete one reaction, playlist, queue, or empty moment owned by userId.
  * A playlist delete also deletes the owner's reactions in that playlist.
  * A queue delete removes the queue document only; items stay as their own docs.
- * Returns { ok: true, deletedReactionIds } or { ok: false, status, error }.
+ * A moment delete is refused while a published moment reaction, or someone else's moment reaction, points at it.
+ * The owner's unpublished moment reactions on that moment are deleted with it.
+ * Returns { ok: true, deletedReactionIds, deletedMomentId } or { ok: false, status, error }.
  */
 export async function deleteOwnedContent({
 	adminDb,
@@ -194,6 +213,34 @@ export async function deleteOwnedContent({
 			return { ok: false, status: 403, error: 'You can only delete your own queues.' };
 		}
 		ops.push({ type: 'delete', ref: queueRef });
+	} else if (contentKind === 'moment') {
+		const momentRef = adminDb.collection(momentsCollection).doc(contentId);
+		const momentSnapshot = await momentRef.get();
+		if (!momentSnapshot.exists) {
+			return { ok: false, status: 404, error: 'Moment not found.' };
+		}
+		const momentData = momentSnapshot.data() || {};
+		if (momentData.creatorId !== userId) {
+			return { ok: false, status: 403, error: 'You can only delete your own moments.' };
+		}
+		const attached = await momentReactionsForDelete(
+			adminDb,
+			reactionsCollection,
+			contentId,
+			userId
+		);
+		if (attached.blocking.length > 0) {
+			return {
+				ok: false,
+				status: 409,
+				error: 'This moment still has reactions.'
+			};
+		}
+		for (const draft of attached.ownerDrafts) {
+			deletedReactionIds.push(draft.id);
+			ops.push({ type: 'delete', ref: draft.ref });
+		}
+		ops.push({ type: 'delete', ref: momentRef });
 	} else if (contentKind === 'playlist') {
 		const playlistRef = adminDb.collection(playlistsCollection).doc(contentId);
 		const playlistSnapshot = await playlistRef.get();
@@ -265,5 +312,9 @@ export async function deleteOwnedContent({
 		console.error('Failed to finish delete side effects:', error);
 	}
 
-	return { ok: true, deletedReactionIds };
+	return {
+		ok: true,
+		deletedReactionIds,
+		deletedMomentId: contentKind === 'moment' ? contentId : ''
+	};
 }
