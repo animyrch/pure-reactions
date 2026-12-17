@@ -118,6 +118,8 @@ describe('work overview', () => {
     expect(overview.in_progress[0].preview_url).toBe('https://account-my-remixes--pure-reactions.netlify.app');
     expect(overview.in_progress[0].base).toBe('reactions-only-library');
     expect(overview.train.on_train.map((item) => item.number)).toEqual([400]);
+    expect(overview.train.conflicts).toBe(false);
+    expect(overview.waiting[0].conflicts).toBe(false);
     expect(overview.next).toBe('Review the library preview.');
     expect(parseTrainStatus('<!-- train-status {')).toBeNull();
   });
@@ -143,6 +145,20 @@ describe('work overview', () => {
     expect(overview.waiting[0].preview_url).toBe('https://admin-work-overview--pure-reactions.netlify.app/admin');
     expect(overview.in_progress[0].preview_url).toBe('');
     expect(overview.train.preview_url).toBe('https://deploy-2026-12-21--pure-reactions.netlify.app');
+  });
+
+  it('shows a conflict only when GitHub says the pull request is dirty', () => {
+    const overview = buildWorkOverview({
+      train: { ...pull({ number: 520, title: 'Ship Sunday', head: 'deploy-2026-12-21' }), conflicts: false },
+      slices: [
+        { ...pull({ number: 516, title: 'Library', head: 'reactions-only-library', base: 'deploy-2026-12-21' }), conflicts: true },
+        { ...pull({ number: 517, title: 'Remixes', head: 'account-my-remixes', base: 'reactions-only-library' }), conflicts: false },
+      ],
+      now: NOW,
+    });
+    expect(overview.train.conflicts).toBe(false);
+    expect(overview.in_progress.find((item) => item.number === 516).conflicts).toBe(true);
+    expect(overview.in_progress.find((item) => item.number === 517).conflicts).toBe(false);
   });
 
   it('rejects a repository or site slug that is not a single safe name', () => {
@@ -188,7 +204,7 @@ describe('GET /api/admin/work', () => {
   });
 
   it('returns the Sunday train without the GitHub response body', async () => {
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify([
+    const pulls = [
       {
         number: 520,
         title: 'Ship Sunday 21 December 2026',
@@ -218,7 +234,26 @@ describe('GET /api/admin/work', () => {
         head: { ref: 'account-my-remixes' },
         base: { ref: 'reactions-only-library' },
       },
-    ]), { status: 200 }));
+    ];
+    let libraryLooks = 0;
+    const fetchImpl = vi.fn(async (url) => {
+      const address = String(url);
+      if (address.endsWith('/pulls/516')) {
+        libraryLooks += 1;
+        return new Response(JSON.stringify({
+          number: 516,
+          mergeable_state: libraryLooks === 1 ? null : 'dirty',
+          body: 'secret conflict detail',
+        }), { status: 200 });
+      }
+      if (address.endsWith('/pulls/517')) {
+        return new Response(JSON.stringify({ number: 517, mergeable_state: 'blocked' }), { status: 200 });
+      }
+      if (address.endsWith('/pulls/520')) {
+        return new Response('secret train detail', { status: 502 });
+      }
+      return new Response(JSON.stringify(pulls), { status: 200 });
+    });
 
     const response = await GET({
       request: new Request('https://purereactions.com/api/admin/work'),
@@ -233,7 +268,13 @@ describe('GET /api/admin/work', () => {
       'https://reactions-only-library--pure-reactions.netlify.app',
       'https://account-my-remixes--pure-reactions.netlify.app',
     ]);
+    expect(body.in_progress.find((item) => item.number === 516).conflicts).toBe(true);
+    expect(body.in_progress.find((item) => item.number === 517).conflicts).toBe(false);
+    expect(body.train.conflicts).toBe(false);
+    expect(libraryLooks).toBe(2);
     expect(JSON.stringify(body)).not.toContain('secret upstream detail');
+    expect(JSON.stringify(body)).not.toContain('secret conflict detail');
+    expect(JSON.stringify(body)).not.toContain('secret train detail');
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
