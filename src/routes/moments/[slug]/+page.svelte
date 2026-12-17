@@ -10,6 +10,8 @@ const page = pageStore();
   import SubtleLoader from '#lib/components/design-system/SubtleLoader.svelte';
   import { handlePrivateRoute } from '#lib/helpers/routing.js';
   import { currentUser } from '#lib/stores/user.js';
+  import { deleteOwnedContent } from '#lib/helpers/deleteOwnedContent.js';
+  import { canDeleteOwnedEmptyMoment } from '#lib/helpers/moments.js';
   import {
     buildMomentReactionPath,
     getMoment,
@@ -27,10 +29,19 @@ const page = pageStore();
   let statusMessage = '';
   let addReactionLoading = false;
   let lastLoadedSlug = '';
+  let deleteDialog;
+  let isDeleting = false;
+  let deleteError = '';
 
   $: slug = get(page).params.slug;
   $: firstReactionId = reactions[0]?.id || '';
   $: reactionCount = reactions.length;
+  $: viewerId = $page?.data?.userId || $currentUser?.uid || '';
+  $: canDeleteMoment = !loading && canDeleteOwnedEmptyMoment({
+    creatorId: moment?.creatorId,
+    viewerId,
+    publishedReactionCount: reactionCount
+  });
   $: anchorTime = Number.isFinite(Number(moment?.momentTimeSeconds))
     ? formatTime(Number(moment.momentTimeSeconds))
     : '';
@@ -86,6 +97,39 @@ const page = pageStore();
   const handlePlayFromStart = async () => {
     if (!firstReactionId) return;
     await goto(buildMomentReactionPath(slug, firstReactionId));
+  };
+
+  const openDeleteDialog = () => {
+    if (!canDeleteMoment || isDeleting) return;
+    deleteError = '';
+    deleteDialog?.showModal();
+  };
+
+  const closeDeleteDialog = () => {
+    deleteError = '';
+    isDeleting = false;
+    if (deleteDialog?.open) deleteDialog.close();
+  };
+
+  const handleDialogCancel = (event) => {
+    if (isDeleting) event.preventDefault();
+  };
+
+  const confirmDeleteMoment = async () => {
+    if (!momentId || isDeleting) return;
+    isDeleting = true;
+    deleteError = '';
+    try {
+      await deleteOwnedContent({ kind: 'moment', id: momentId });
+      showToast('Moment deleted.', TOASTS.SUCCESS);
+      closeDeleteDialog();
+      await goto('/moments');
+    } catch (error) {
+      console.error('Failed to delete moment', error);
+      deleteError = error?.message || 'Could not delete this.';
+      showToast(deleteError, TOASTS.WARNING);
+      isDeleting = false;
+    }
   };
 
   const handleAddReaction = async () => {
@@ -189,6 +233,17 @@ const page = pageStore();
           >
             {addReactionLoading ? 'Starting…' : 'Add reaction'}
           </button>
+          {#if canDeleteMoment}
+            <button
+              class="moment-btn-delete"
+              type="button"
+              on:click={openDeleteDialog}
+              disabled={isDeleting}
+              aria-label={`Delete moment: ${moment?.title || 'this moment'}`}
+            >
+              Delete moment
+            </button>
+          {/if}
         </div>
       </div>
     </div>
@@ -235,6 +290,39 @@ const page = pageStore();
       </section>
     {/if}
   </div>
+
+  <dialog
+    bind:this={deleteDialog}
+    class="w-[min(28rem,calc(100%-2rem))] rounded-2xl border border-white/10 bg-surface p-6 text-text-primary shadow-elevated backdrop:bg-black/60"
+    aria-labelledby="delete-moment-title"
+    on:cancel={handleDialogCancel}
+  >
+    <h2 id="delete-moment-title" class="text-lg font-semibold">Delete this moment?</h2>
+    <p class="mt-3 text-sm text-text-muted">
+      {moment?.title || 'This moment'} will be removed. This cannot be undone.
+    </p>
+    {#if deleteError}
+      <p class="mt-3 text-sm text-red-300">{deleteError}</p>
+    {/if}
+    <div class="mt-6 flex justify-end gap-3">
+      <button
+        type="button"
+        class="rounded-full px-4 py-2 text-sm font-semibold text-text-secondary hover:text-text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+        on:click={closeDeleteDialog}
+        disabled={isDeleting}
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        class="rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
+        on:click={confirmDeleteMoment}
+        disabled={isDeleting}
+      >
+        {isDeleting ? 'Deleting…' : 'Delete'}
+      </button>
+    </div>
+  </dialog>
 </main>
 
 <style>
@@ -261,7 +349,8 @@ const page = pageStore();
     transition: transform 200ms ease, box-shadow 200ms ease, filter 200ms ease;
   }
 
-  .moment-btn-secondary {
+  .moment-btn-secondary,
+  .moment-btn-delete {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -276,20 +365,29 @@ const page = pageStore();
     transition: transform 200ms ease, box-shadow 200ms ease, background 200ms ease;
   }
 
+  .moment-btn-delete {
+    background: transparent;
+    color: #fecaca;
+    border-color: rgba(252, 165, 165, 0.7);
+  }
+
   .moment-btn-primary:hover,
-  .moment-btn-secondary:hover {
+  .moment-btn-secondary:hover,
+  .moment-btn-delete:hover {
     transform: translateY(-1px);
     box-shadow: 0 22px 48px rgba(4, 22, 36, 0.4);
   }
 
   .moment-btn-primary:focus-visible,
-  .moment-btn-secondary:focus-visible {
+  .moment-btn-secondary:focus-visible,
+  .moment-btn-delete:focus-visible {
     outline: 2px solid rgba(56, 189, 248, 0.75);
     outline-offset: 4px;
   }
 
   .moment-btn-primary:disabled,
-  .moment-btn-secondary:disabled {
+  .moment-btn-secondary:disabled,
+  .moment-btn-delete:disabled {
     opacity: 0.55;
     cursor: not-allowed;
     transform: none;
