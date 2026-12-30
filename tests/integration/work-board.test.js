@@ -175,7 +175,8 @@ describe('work overview', () => {
     expect(parsed.slices[0].title).toBe('Library');
     expect(parsed.slices[0].note).toBe('Open the page today');
     expect(body.includes('--!>')).toBe(false);
-    expect(body.match(/-->/g)).toEqual(['-->']);
+    expect(body.endsWith('-->')).toBe(true);
+    expect(body.slice(0, -3).includes('-->')).toBe(false);
   });
 
   it('rejects a repository or site slug that is not a single safe name', () => {
