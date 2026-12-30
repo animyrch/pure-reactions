@@ -11,9 +11,13 @@ const DEFAULT_NEXT_WITH_TRAIN = 'Confirm a slice that is waiting, or say which t
 const DEFAULT_NEXT_WITHOUT_TRAIN = 'Cut this Sunday’s branch from prod and open the train pull request.';
 const DEFAULT_HANDOFF = 'No handoff has been written on the train pull request yet.';
 
+// HTML comments end at "-->" and also at "--!>". Both have to be removed
+// before a note is written into the train-status comment.
+const HTML_COMMENT_END = /--!?>/g;
+
 function cap(value, limit) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/-->/g, '').replace(/\s+/g, ' ').trim();
+  const cleaned = value.replace(HTML_COMMENT_END, '').replace(/\s+/g, ' ').trim();
   if (cleaned.length <= limit) return cleaned;
   return cleaned.slice(0, limit).trim();
 }
@@ -136,14 +140,14 @@ export function parseTrainStatus(body) {
 }
 
 export function formatTrainStatus(status) {
-  const parsed = parseTrainStatus(
-    `${STATUS_START}\n${JSON.stringify({
-      updatedAt: status?.updatedAt || '',
-      next: status?.next || '',
-      lastHandoff: status?.lastHandoff || '',
-      slices: Array.isArray(status?.slices) ? status.slices : [],
-    })}\n-->`,
-  ) || { updatedAt: '', next: '', lastHandoff: '', slices: [] };
+  const json = JSON.stringify({
+    updatedAt: status?.updatedAt || '',
+    next: status?.next || '',
+    lastHandoff: status?.lastHandoff || '',
+    slices: Array.isArray(status?.slices) ? status.slices : [],
+  }).replace(HTML_COMMENT_END, '');
+  const parsed = parseTrainStatus(`${STATUS_START}\n${json}\n-->`)
+    || { updatedAt: '', next: '', lastHandoff: '', slices: [] };
   return `${STATUS_START}\n${JSON.stringify(parsed, null, 2)}\n-->`;
 }
 

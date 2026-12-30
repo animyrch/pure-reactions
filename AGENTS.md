@@ -115,7 +115,7 @@ Keep the Sunday pull request body current. End it with this block and update the
 -->
 ```
 
-`state` is `waiting`, `in-progress`, or `on-train`. `waiting` means the preview was tested and needs the user. `on-train` means the slice was merged into the Sunday branch. `path` is an optional page on that branch deploy, such as `/admin`. Notes must not contain `-->`.
+`state` is `waiting`, `in-progress`, or `on-train`. `waiting` means the preview was tested and needs the user. `on-train` means the slice was merged into the Sunday branch. `path` is an optional page on that branch deploy, such as `/admin`. Notes must not contain `-->` or `--!>`.
 
 At the start of a session, and after each handoff, tell the user the train, what is waiting, and one recommended next action. Wait for a go before starting the next slice.
 

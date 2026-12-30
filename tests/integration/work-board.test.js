@@ -161,6 +161,23 @@ describe('work overview', () => {
     expect(overview.in_progress.find((item) => item.number === 517).conflicts).toBe(false);
   });
 
+  it('strips both html comment endings from a note', () => {
+    const body = formatTrainStatus({
+      updatedAt: '2026-12-15T18:00:00.000Z',
+      next: 'Keep this --!> sentence --> intact',
+      lastHandoff: 'Plain handoff',
+      slices: [
+        { pr: 516, state: 'waiting', title: 'Library --!>', note: 'Open --!> the page --> today' },
+      ],
+    });
+    const parsed = parseTrainStatus(body);
+    expect(parsed.next).toBe('Keep this sentence intact');
+    expect(parsed.slices[0].title).toBe('Library');
+    expect(parsed.slices[0].note).toBe('Open the page today');
+    expect(body.includes('--!>')).toBe(false);
+    expect(body.match(/-->/g)).toEqual(['-->']);
+  });
+
   it('rejects a repository or site slug that is not a single safe name', () => {
     expect(resolveWorkRepository('')).toBe('animyrch/pure-reactions');
     expect(resolveWorkRepository('owner/repo')).toBe('owner/repo');
