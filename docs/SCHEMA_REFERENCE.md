@@ -142,7 +142,15 @@ Discoverable emotional/event anchors on original content. A moment is not a clip
 | `createdAt` | Timestamp | Yes | Creation timestamp |
 | `updatedAt` | Timestamp | Yes | Last update timestamp |
 
-**Note:** Moments do not have `isPublished`; they are visible in discovery immediately after creation.
+**Note:** Moments do not have `isPublished`; they are visible in discovery immediately after creation. The owner can delete a moment from its page, or from See Your Moments, when no published moment reaction points at it. The owner's unpublished moment reactions on that moment are deleted with it. Another person's moment reaction, published or not, keeps the moment. Stored `reactionCount` does not decide. Deletion rechecks those reactions in the same transaction as the delete. Creating or publishing a moment reaction increments `revision` on `momentGuards/{momentId}` and is rejected if the moment is already gone.
+
+### `momentGuards` (suffix follows `moments`)
+
+One document per moment. Its id is the moment id. It exists so a reaction create contends with moment deletion.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `revision` | number | Yes | Incremented by a verified user when they create or publish a moment reaction on this moment |
 
 ---
 
@@ -647,6 +655,13 @@ const docRef = await addDoc(collection(db, 'reactions'), {
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 1.40 | 2026-12-31 | The Sunday train overview is no longer in the app. `/admin` and `GET /api/admin/work` are removed, and the `admin-work` allowance is no longer written |
+| 1.39 | 2026-12-31 | `GET /api/admin/work` refuses a private repository. A warm server reuses the last successful read for ten minutes without `WORK_GITHUB_TOKEN`, and for one minute with it. A preview label longer than 63 characters is omitted. The Sunday train head has to belong to the configured repository |
+| 1.38 | 2026-12-31 | `momentGuards` (same suffix as `moments`) stores `revision`. A verified user increments it when creating or publishing a moment reaction. Moment deletion reads that document, the moment, and its reactions in one transaction, and deletes the owner's unpublished drafts with the moment. A moment reaction whose moment no longer exists is rejected |
+| 1.37 | 2026-12-17 | `GET /api/admin/work` adds `conflicts` on the train and on each open slice. It is true only when GitHub reports `mergeable_state` `dirty`. The route still stores nothing |
+| 1.36 | 2026-12-17 | An owner can delete a moment when no published moment reaction points at it. The owner's unpublished moment reactions on that moment are deleted with it. Another person's moment reaction keeps the moment. Stored `reactionCount` does not decide |
+| 1.35 | 2026-12-17 | `preview_url` on `GET /api/admin/work` is the branch deploy, `https://<branch>--<site>.netlify.app`, plus an optional `path` from the train status. The route still stores nothing |
+| 1.34 | 2026-12-15 | `GET /api/admin/work` reads the open Sunday train from GitHub and stores nothing of its own. The response is the public train, so it does not use the stats admin allowlist. Its allowance is the `admin-work` bucket on the existing `rateLimits` collection |
 | 1.33 | 2026-12-02 | Moment playback links to `sourceReactionId` when that reaction exists and is not itself a moment reaction. The source does not have to be published |
 | 1.32 | 2026-11-21 | A moment reaction may store `sourceReactionId`, the full reaction it was sliced from. Moment playback links there when that reaction is published |
 | 1.31 | 2026-11-12 | `GET /api/admin/stats` leaves out `emirtablet@outlook.com` |

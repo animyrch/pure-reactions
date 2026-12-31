@@ -99,6 +99,32 @@ service cloud.firestore {
       return hasVerifiedEmail() && request.resource.data.creatorId == request.auth.uid;
     }
 
+    // A moment reaction has to point at a moment that still exists. The check
+    // runs at commit time, so a create or publish that loses the race with
+    // deletion is rejected instead of leaving an orphan.
+    function isMomentReactionWrite() {
+      return request.resource.data.keys().hasAny(['isMomentReaction'])
+        && request.resource.data.isMomentReaction == true;
+    }
+
+    function momentReactionParentExists(momentsCollection) {
+      return !isMomentReactionWrite()
+        || (
+          request.resource.data.keys().hasAny(['momentId'])
+          && request.resource.data.momentId is string
+          && request.resource.data.momentId.size() > 0
+          && request.resource.data.momentId.size() < 200
+          && !request.resource.data.momentId.matches('.*/.*')
+          && exists(/databases/$(database)/documents/$(momentsCollection)/$(request.resource.data.momentId))
+        );
+    }
+
+    function momentGuardRevisionOnly() {
+      return hasVerifiedEmail()
+        && request.resource.data.keys().hasOnly(['revision'])
+        && request.resource.data.revision is int;
+    }
+
     function isQueueOwner() {
       return isSignedIn() && resource.data.ownerId == request.auth.uid;
     }
@@ -223,31 +249,34 @@ service cloud.firestore {
     match /reactions/{reactionId} {
       allow get: if true;
       allow list: if resource.data.isPublished == true || isReactionOwner();
-      allow create: if isReactionOwnerCreate() && reactionCreateHasNoSensitiveKeys() && publicationAllowed('userData', 'userdata', 'userData');
+      allow create: if isReactionOwnerCreate() && reactionCreateHasNoSensitiveKeys() && publicationAllowed('userData', 'userdata', 'userData') && momentReactionParentExists('moments');
       allow update: if isReactionOwner() &&
         request.resource.data.reactorId == resource.data.reactorId &&
         reactionUpdateHasNoSensitiveKeys() &&
-        publicationAllowed('userData', 'userdata', 'userData');
+        publicationAllowed('userData', 'userdata', 'userData') &&
+        momentReactionParentExists('moments');
       allow delete: if isReactionOwner();
     }
     match /reactions-local/{reactionId} {
       allow get: if true;
       allow list: if resource.data.isPublished == true || isReactionOwner();
-      allow create: if isReactionOwnerCreate() && reactionCreateHasNoSensitiveKeys() && publicationAllowed('userData_local', 'userdata-local', 'userData-local');
+      allow create: if isReactionOwnerCreate() && reactionCreateHasNoSensitiveKeys() && publicationAllowed('userData_local', 'userdata-local', 'userData-local') && momentReactionParentExists('moments-local');
       allow update: if isReactionOwner() &&
         request.resource.data.reactorId == resource.data.reactorId &&
         reactionUpdateHasNoSensitiveKeys() &&
-        publicationAllowed('userData_local', 'userdata-local', 'userData-local');
+        publicationAllowed('userData_local', 'userdata-local', 'userData-local') &&
+        momentReactionParentExists('moments-local');
       allow delete: if isReactionOwner();
     }
     match /reactions-prod/{reactionId} {
       allow get: if true;
       allow list: if resource.data.isPublished == true || isReactionOwner();
-      allow create: if isReactionOwnerCreate() && reactionCreateHasNoSensitiveKeys() && publicationAllowed('userData-prod', 'userdata-prod', 'userData');
+      allow create: if isReactionOwnerCreate() && reactionCreateHasNoSensitiveKeys() && publicationAllowed('userData-prod', 'userdata-prod', 'userData') && momentReactionParentExists('moments-prod');
       allow update: if isReactionOwner() &&
         request.resource.data.reactorId == resource.data.reactorId &&
         reactionUpdateHasNoSensitiveKeys() &&
-        publicationAllowed('userData-prod', 'userdata-prod', 'userData');
+        publicationAllowed('userData-prod', 'userdata-prod', 'userData') &&
+        momentReactionParentExists('moments-prod');
       allow delete: if isReactionOwner();
     }
 
@@ -272,6 +301,33 @@ service cloud.firestore {
       allow create: if isMomentOwnerCreate();
       allow update, delete: if isMomentOwner() &&
         request.resource.data.creatorId == resource.data.creatorId;
+    }
+
+    // Contention point for moment reaction creates. Any verified user can
+    // increment revision. Clients cannot read a list or store anything else.
+    match /momentGuards/{momentId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if momentGuardRevisionOnly();
+      allow delete: if false;
+    }
+    match /momentGuards-local/{momentId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if momentGuardRevisionOnly();
+      allow delete: if false;
+    }
+    match /momentGuards-prod/{momentId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if momentGuardRevisionOnly();
+      allow delete: if false;
+    }
+    match /momentGuards_local/{momentId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if momentGuardRevisionOnly();
+      allow delete: if false;
     }
 
     // User data (private to the user)

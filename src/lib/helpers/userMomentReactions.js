@@ -1,5 +1,5 @@
 import { FILTERS, TYPE_FILTERS } from '#lib/constants/filters.js';
-import { isMomentReactionData } from '#lib/helpers/reactionListItem.js';
+import { isMomentReactionData, isRemixReactionData } from '#lib/helpers/reactionListItem.js';
 
 const createdAtMillis = (value) => {
     if (value && typeof value.toMillis === 'function') return value.toMillis();
@@ -38,9 +38,24 @@ export const selectUserMomentReactions = (reactions, filter = FILTERS.ALL) => {
 export const withoutMomentReactions = (reactions) =>
     (Array.isArray(reactions) ? reactions : []).filter((reaction) => !isMomentReactionData(reaction?.data));
 
+/** Standalone reactions. Moment reactions and remixes have their own account lists. */
+export const selectPureReactions = (reactions) =>
+    withoutMomentReactions(reactions).filter((reaction) => !isRemixReactionData(reaction?.data));
+
+/**
+ * Remixes the signed-in user recorded as their own reaction.
+ * A moment reaction stays on the moments list even when remix mode is on.
+ */
+export const selectRemixReactions = (reactions) =>
+    withoutMomentReactions(reactions).filter((reaction) => isRemixReactionData(reaction?.data));
+
 export const myReactionsLoads = (typeFilter = TYPE_FILTERS.ALL) => ({
-    reactions: typeFilter === TYPE_FILTERS.ALL || typeFilter === TYPE_FILTERS.REACTIONS_ONLY,
-    // Playlists stay on their own account view. The All list is pure reactions.
+    reactions:
+        typeFilter === TYPE_FILTERS.ALL
+        || typeFilter === TYPE_FILTERS.REACTIONS_ONLY
+        || typeFilter === TYPE_FILTERS.REMIXES_ONLY,
+    // Playlists stay on their own account view.
+    // Remixes stay off See Your Pure Reactions. All still includes them.
     playlists: typeFilter === TYPE_FILTERS.PLAYLISTS_ONLY,
     momentReactions: typeFilter === TYPE_FILTERS.ALL || typeFilter === TYPE_FILTERS.MOMENTS_ONLY,
     createdMoments: typeFilter === TYPE_FILTERS.MOMENTS_ONLY

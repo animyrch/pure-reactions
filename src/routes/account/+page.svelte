@@ -266,11 +266,18 @@
         </p>
       <div class="grid gap-3 md:grid-cols-2">
         <Button
-          href="/my-reactions"
+          href="/my-reactions?type=reactions"
           color="alternative"
           class="w-full h-12 rounded-lg justify-start text-left border border-gray-500 bg-surface text-text font-semibold text-sm tracking-wide hover:bg-surface-dark hover:border-gray-300"
           >
             <span>See Your Pure Reactions</span>
+          </Button>
+        <Button
+          href="/my-reactions?type=remixes"
+          color="alternative"
+          class="w-full h-12 rounded-lg justify-start text-left border border-gray-500 bg-surface text-text font-semibold text-sm tracking-wide hover:bg-surface-dark hover:border-gray-300"
+          >
+            <span>See Your Remixes</span>
           </Button>
         <Button
           href="/my-reactions?type=playlists"
@@ -285,6 +292,13 @@
           class="w-full h-12 rounded-lg justify-start text-left border border-gray-500 bg-surface text-text font-semibold text-sm tracking-wide hover:bg-surface-dark hover:border-gray-300"
           >
             <span>See Your Moments</span>
+          </Button>
+        <Button
+          href="/bookmark?type=queues"
+          color="alternative"
+          class="w-full h-12 rounded-lg justify-start text-left border border-gray-500 bg-surface text-text font-semibold text-sm tracking-wide hover:bg-surface-dark hover:border-gray-300"
+          >
+            <span>See Your Queues</span>
           </Button>
         <Button
           href="/bookmark"

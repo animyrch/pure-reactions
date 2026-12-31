@@ -14,7 +14,8 @@ import {
     or,
     limit,
     startAfter,
-    writeBatch
+    writeBatch,
+    increment
 } from "firebase/firestore/lite";
 import {
     getAuth,
@@ -46,6 +47,7 @@ import {
     app, db, auth, database
 } from "#lib/constants/firebase.js";
 export { app, db, auth, database };
+import { momentAttachmentMomentId, momentGuardCollectionName } from '#lib/helpers/momentAttachment.js';
 import { showToast } from '#lib/stores/toast.js';
 import { sendAccountVerificationEmail as deliverVerificationEmail } from '#lib/helpers/verificationEmail.js';
 import { SORTINGS } from '#lib/constants/sortings.js';
@@ -69,6 +71,19 @@ import {
 
 const createCollection = (db, params, caller) => {
     return collection(db, params);
+};
+
+const commitMomentReactionCreate = async (reactionsCollection, dataToAdd, momentId) => {
+    const documentRef = doc(reactionsCollection);
+    const batch = writeBatch(db);
+    batch.set(documentRef, dataToAdd);
+    const guardCollection = momentGuardCollectionName(COLLECTION_MOMENTS);
+    const guardId = typeof momentId === 'string' ? momentId.trim() : '';
+    if (guardCollection && guardId && !guardId.includes('/')) {
+        batch.set(doc(db, guardCollection, guardId), { revision: increment(1) }, { merge: true });
+    }
+    await batch.commit();
+    return documentRef;
 };
 
 const applyTikTokLinkSafety = (dataToAdd, {
@@ -539,7 +554,7 @@ export const createMomentReactionDocument = async ({
             originalVideoUrl,
         });
 
-        const documentRef = await addDoc(reactionsCollection, dataToAdd);
+        const documentRef = await commitMomentReactionCreate(reactionsCollection, dataToAdd, momentId);
         window.currentReactionDocumentId = documentRef.id;
         requestReactionEnrichment(documentRef.id).catch((error) => {
             console.error('Failed to enqueue reaction enrichment', error);
@@ -607,7 +622,7 @@ export const createPublishedMomentSlice = async (fields = {}) => {
         originalVideoUrl: dataToAdd.originalVideoUrl,
     });
 
-    const documentRef = await addDoc(reactionsCollection, dataToAdd);
+    const documentRef = await commitMomentReactionCreate(reactionsCollection, dataToAdd, dataToAdd.momentId);
     if (typeof window !== 'undefined') {
         window.currentReactionDocumentId = documentRef.id;
     }
@@ -944,7 +959,16 @@ export const updateFirebaseDocument = async (dataToUpdate, documentId) => {
             }
         }
 
-        await updateDoc(documentRef, dataToUpdate);
+        const guardMomentId = momentAttachmentMomentId(previousData, dataToUpdate);
+        const guardCollection = momentGuardCollectionName(COLLECTION_MOMENTS);
+        if (guardMomentId && guardCollection) {
+            const batch = writeBatch(db);
+            batch.update(documentRef, dataToUpdate);
+            batch.set(doc(db, guardCollection, guardMomentId), { revision: increment(1) }, { merge: true });
+            await batch.commit();
+        } else {
+            await updateDoc(documentRef, dataToUpdate);
+        }
 
         if (shouldSyncMomentReactionCount && previousData) {
             try {

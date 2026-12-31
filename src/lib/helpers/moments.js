@@ -1,3 +1,8 @@
+export const momentDeleteConfirmText = (title) => {
+  const name = typeof title === 'string' && title.trim() ? title.trim() : 'This moment';
+  return `${name} will be removed, along with your unpublished reactions on it. This cannot be undone.`;
+};
+
 export const slugifyMomentTitle = (value) =>
   (value || '')
     .toString()
@@ -37,6 +42,25 @@ export const assertMomentReady = ({ title, originalVideoUrl, momentTimeSeconds }
       reactionCount: 0
     }
   };
+};
+
+/** Stored catalogue count. A missing count is shown as zero. */
+export const displayedMomentReactionCount = (moment) => {
+  const count = Number(moment?.reactionCount);
+  return Number.isFinite(count) ? count : 0;
+};
+
+/**
+ * My Reactions can offer delete when the card already says zero.
+ * The server still checks live moment reactions before it removes the moment.
+ */
+export const canOfferEmptyMomentDelete = (moment) => displayedMomentReactionCount(moment) <= 0;
+
+/** The moment page offers delete to its owner when no published reaction is listed. */
+export const canDeleteOwnedEmptyMoment = ({ creatorId, viewerId, publishedReactionCount = 0 } = {}) => {
+  if (!viewerId || !creatorId || viewerId !== creatorId) return false;
+  const count = Number(publishedReactionCount);
+  return !Number.isFinite(count) || count <= 0;
 };
 
 export const momentMatchesQuery = (moment, query) => {

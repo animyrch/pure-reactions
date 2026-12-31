@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { YT_PLAYER_STATE, clickPlayerSurface } from './twin-player-helpers.js';
@@ -70,8 +71,28 @@ async function remixOwnerId() {
   return signedIn.localId;
 }
 
+async function markRemixOwnerVerified(localId) {
+  const projectId = process.env.GCLOUD_PROJECT || 'demo-pure-reactions';
+  const response = await fetch(
+    `http://${AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:update`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer owner',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ localId, emailVerified: true }),
+    },
+  );
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(`Could not verify the remix owner (${response.status} ${payload?.error?.message || ''})`);
+  }
+}
+
 export async function ensureRemixOwner() {
   const localId = await remixOwnerId();
+  await markRemixOwnerVerified(localId);
   const collection = process.env.PUBLIC_FIREBASE_COLLECTION_REACTION_BINOMES || 'reactions-local';
   const db = remixFirestore();
   await Promise.all(REMIX_DOCUMENT_IDS.map((id) => {
@@ -98,21 +119,25 @@ export async function ensureRemixOwner() {
   }));
 }
 
+async function openLogin(page) {
+  // A click before hydration submits the form to the server and leaves a 405 page.
+  await page.goto('/login', { waitUntil: 'commit' });
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 20000 });
+  await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
+}
+
 export async function loginAsRemixOwner(page) {
-  await page.goto('/login');
-  await page.getByRole('heading', { name: 'Login' }).waitFor();
+  await openLogin(page);
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    // The first click can land before Svelte hydrates and submit the form as a GET.
     if (attempt > 0) {
-      await page.waitForLoadState('load');
-      await page.waitForTimeout(500);
+      await openLogin(page);
     }
-    await page.getByPlaceholder('Email').fill(REMIX_OWNER_EMAIL);
-    await page.getByPlaceholder('Password').fill(REMIX_OWNER_PASSWORD);
+    await page.getByPlaceholder('Email').fill(REMIX_OWNER_EMAIL, { timeout: 15000 });
+    await page.getByPlaceholder('Password').fill(REMIX_OWNER_PASSWORD, { timeout: 15000 });
     await page.getByRole('button', { name: 'Login', exact: true }).click();
     try {
-      await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 8000 });
+      await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15000 });
       return;
     } catch (error) {
       const stillOnLogin = new URL(page.url()).pathname.startsWith('/login');

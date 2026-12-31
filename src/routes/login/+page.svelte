@@ -1,5 +1,6 @@
 
 <script>
+  import { onMount } from 'svelte';
   import { PUBLIC_FIREBASE_USE_EMULATORS } from '$app/env/public';
   export let data;
 
@@ -15,6 +16,11 @@
   let backendMissingRequirements = [];
   let backendFallbackMessage = '';
   let isSubmitting = false;
+  let formReady = false;
+
+  onMount(() => {
+    formReady = true;
+  });
   const isUsingFirebaseEmulators = PUBLIC_FIREBASE_USE_EMULATORS === 'true';
 
   const passwordRules = [
@@ -89,9 +95,53 @@
     return null;
   };
 
-  const handleLogin = async () => {
+  const formFieldValue = (form, name) => {
+    const field = form?.elements?.namedItem?.(name);
+    return field instanceof HTMLInputElement ? field.value : '';
+  };
+
+  const adoptFormFields = (form) => {
+    if (!(form instanceof HTMLFormElement)) {
+      return;
+    }
+    email = formFieldValue(form, 'email');
+    password = formFieldValue(form, 'password');
+  };
+
+  const signupFieldsAreValid = () => {
+    return Boolean(email)
+      && passwordRules.every((rule) => rule.test(password || ''))
+      && isOldEnough
+      && acceptedTerms;
+  };
+
+  const captureGeneratedPassword = (form) => {
+    const adopt = (event) => {
+      if (event?.type === 'animationstart' && !String(event.animationName || '').includes('signup-autofill')) {
+        return;
+      }
+      adoptFormFields(form);
+      if (event?.target instanceof HTMLInputElement && event.target.id === 'new-password') {
+        resetBackendPasswordFeedback();
+      }
+    };
+    form.addEventListener('change', adopt);
+    form.addEventListener('animationstart', adopt);
+    return {
+      destroy() {
+        form.removeEventListener('change', adopt);
+        form.removeEventListener('animationstart', adopt);
+      }
+    };
+  };
+
+  const handleLogin = async (event) => {
     if (isSubmitting) {
       return;
+    }
+    const form = event?.currentTarget;
+    if (form instanceof HTMLFormElement) {
+      adoptFormFields(form);
     }
     resetBackendPasswordFeedback();
     isSubmitting = true;
@@ -106,8 +156,15 @@
     }
   };
 
-  const handleSignUp = async () => {
-    if (isSubmitting || !canSubmitSignUp) {
+  const handleSignUp = async (event) => {
+    if (isSubmitting) {
+      return;
+    }
+    const form = event?.currentTarget;
+    if (form instanceof HTMLFormElement) {
+      adoptFormFields(form);
+    }
+    if (!signupFieldsAreValid()) {
       return;
     }
     resetBackendPasswordFeedback();
@@ -160,17 +217,35 @@
 <div class="max-w-md mx-auto mt-10 p-6 bg-white rounded-lg shadow-md">
   {#if !isSignUp}
     <h2 class="text-2xl font-semibold text-center mb-4">Login</h2>
-    <form on:submit|preventDefault={handleLogin} aria-busy={isSubmitting}>
+    <form method="post" on:submit|preventDefault={handleLogin} aria-busy={isSubmitting}>
       <div class="mb-4">
-        <input type="email" placeholder="Email" class="w-full p-3 border border-gray-300 rounded-sm disabled:opacity-70" bind:value={email} autocomplete="email" disabled={isSubmitting} />
+        <input
+          id="email"
+          name="email"
+          type="email"
+          placeholder="Email"
+          class="w-full p-3 border border-gray-300 rounded-sm disabled:opacity-70"
+          bind:value={email}
+          autocomplete="username"
+          disabled={isSubmitting}
+        />
       </div>
       <div class="mb-4">
-        <input type="password" placeholder="Password" class="w-full p-3 border border-gray-300 rounded-sm disabled:opacity-70" bind:value={password} autocomplete="current-password" disabled={isSubmitting} />
+        <input
+          id="current-password"
+          name="password"
+          type="password"
+          placeholder="Password"
+          class="w-full p-3 border border-gray-300 rounded-sm disabled:opacity-70"
+          bind:value={password}
+          autocomplete="current-password"
+          disabled={isSubmitting}
+        />
       </div>
       <button
         type="submit"
         class="inline-flex w-full items-center justify-center gap-2 bg-gray-900 text-white p-3 rounded-sm disabled:cursor-wait disabled:opacity-80"
-        disabled={isSubmitting}
+        disabled={!formReady || isSubmitting}
       >
         {#if isSubmitting}
           <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true"></span>
@@ -185,12 +260,23 @@
 
   {#if isSignUp}
     <h2 class="text-2xl font-semibold text-center mb-4">Sign Up</h2>
-    <form on:submit|preventDefault={handleSignUp} aria-busy={isSubmitting}>
+    <form method="post" data-signup use:captureGeneratedPassword on:submit|preventDefault={handleSignUp} aria-busy={isSubmitting}>
       <div class="mb-4">
-        <input type="email" placeholder="Email" class="w-full p-3 border border-gray-300 rounded-sm disabled:opacity-70" bind:value={email} autocomplete="email" disabled={isSubmitting} />
+        <input
+          id="signup-email"
+          name="email"
+          type="email"
+          placeholder="Email"
+          class="w-full p-3 border border-gray-300 rounded-sm disabled:opacity-70"
+          bind:value={email}
+          autocomplete="username"
+          disabled={isSubmitting}
+        />
       </div>
       <div class="mb-4">
         <input
+          id="new-password"
+          name="password"
           type="password"
           placeholder="Password"
           class="w-full p-3 border border-gray-300 rounded-sm disabled:opacity-70"
@@ -245,7 +331,7 @@
       <button
         type="submit"
         class={`inline-flex w-full items-center justify-center gap-2 bg-pink-700 text-white p-3 rounded-sm disabled:opacity-70 ${isSubmitting ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'}`}
-        disabled={!canSubmitSignUp || isSubmitting}
+        disabled={!formReady || !canSubmitSignUp || isSubmitting}
       >
         {#if isSubmitting}
           <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true"></span>
@@ -269,3 +355,19 @@
   <p class="mt-4 text-center">Already have an account? <button type="button" class="text-blue-500 underline-offset-2 hover:underline bg-transparent p-0 border-0" on:click={toggleForm}>Login</button></p>
   {/if}
 </div>
+
+<style>
+  @keyframes signup-autofill-start {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  form[data-signup] input:-webkit-autofill {
+    animation-name: signup-autofill-start;
+    animation-duration: 1ms;
+  }
+</style>

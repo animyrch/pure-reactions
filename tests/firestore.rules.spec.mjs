@@ -831,6 +831,29 @@ test('moment owner can update reactionCount', async () => {
   }
 });
 
+test('a moment reaction requires a moment that still exists', async () => {
+  await assertFails(setDoc(doc(ownerDb(), 'reactions', 'orphan-moment-reaction'), {
+    reactorId: ownerId,
+    isMomentReaction: true,
+    momentId: 'missing-moment',
+    isPublished: false
+  }));
+  await seedMoment('moments', 'live-moment');
+  await assertSucceeds(setDoc(doc(ownerDb(), 'reactions', 'attached-moment-reaction'), {
+    reactorId: ownerId,
+    isMomentReaction: true,
+    momentId: 'live-moment',
+    isPublished: false
+  }));
+});
+
+test('a verified user can increment a moment guard and cannot store anything else', async () => {
+  await assertSucceeds(setDoc(doc(ownerDb(), 'momentGuards', 'live-moment'), { revision: 1 }));
+  await assertFails(setDoc(doc(ownerDb(), 'momentGuards', 'live-moment'), { revision: 2, note: 'nope' }));
+  await assertFails(setDoc(doc(anonDb(), 'momentGuards-local', 'live-moment'), { revision: 1 }));
+  await assertFails(deleteDoc(doc(ownerDb(), 'momentGuards', 'live-moment')));
+});
+
 test('logged-out user cannot set reactionCount on moments-local', async () => {
   await seedMoment('moments-local', 'public-moment-count');
   await assertFails(

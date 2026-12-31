@@ -55,9 +55,12 @@ test('my reactions can return to the page that opened it', async ({ page }) => {
 
     await page.goto('/account');
     await page.getByRole('link', { name: 'See Your Pure Reactions' }).click();
-    await expect(page).toHaveURL(/\/my-reactions$/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/my-reactions\?type=reactions$/, { timeout: 15000 });
+    await expect(page.locator('#type-filter')).toHaveValue('reactions');
+    await expect(page.getByRole('heading', { name: 'Moment reactions' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Playlists' })).toHaveCount(0);
     await page.locator('#published-filter').selectOption('published');
-    await expect(page).toHaveURL(/\/my-reactions\?published=published$/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/my-reactions\?type=reactions&published=published$/, { timeout: 15000 });
 
     const backLink = page.getByRole('link', { name: 'Back' });
     await expect(backLink).toBeVisible();

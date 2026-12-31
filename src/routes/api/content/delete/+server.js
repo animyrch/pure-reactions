@@ -1,6 +1,10 @@
 import { json } from '@sveltejs/kit';
 import { ALGOLIA_ADMIN_KEY } from '$app/env/private';
-import { PUBLIC_ALGOLIA_APP_ID, PUBLIC_ALGOLIA_REACTIONS_INDEX } from '$app/env/public';
+import {
+	PUBLIC_ALGOLIA_APP_ID,
+	PUBLIC_ALGOLIA_MOMENTS_INDEX,
+	PUBLIC_ALGOLIA_REACTIONS_INDEX
+} from '$app/env/public';
 import { initializeFirebaseAdmin } from '#lib/server/firebaseAdmin.js';
 import { deleteOwnedContent } from '#lib/server/deleteOwnedContent.js';
 import { RATE_LIMITS, enforceRateLimit } from '#lib/server/rateLimit.js';
@@ -19,22 +23,31 @@ const readEnv = (kitValue, name) => {
 	return typeof fromProcess === 'string' ? fromProcess.trim() : '';
 };
 
-async function removeDeletedReactionsFromSearch(reactionIds) {
-	const ids = (reactionIds || []).filter((id) => typeof id === 'string' && id.trim());
-	if (!ids.length) return;
+async function removeSearchObjects(indexName, objectIDs, failureLabel) {
+	const ids = (objectIDs || []).filter((id) => typeof id === 'string' && id.trim());
+	if (!ids.length || !indexName) return;
 
 	const appId = readEnv(PUBLIC_ALGOLIA_APP_ID, 'PUBLIC_ALGOLIA_APP_ID');
 	const adminKey = readEnv(ALGOLIA_ADMIN_KEY, 'ALGOLIA_ADMIN_KEY');
-	const indexName = readEnv(PUBLIC_ALGOLIA_REACTIONS_INDEX, 'PUBLIC_ALGOLIA_REACTIONS_INDEX');
-	if (!appId || !adminKey || !indexName) return;
+	if (!appId || !adminKey) return;
 
 	try {
 		const { algoliasearch } = await import('algoliasearch');
 		const client = algoliasearch(appId, adminKey);
 		await client.deleteObjects({ indexName, objectIDs: ids });
 	} catch (error) {
-		console.error('Failed to remove deleted reactions from search index:', error);
+		console.error(failureLabel, error);
 	}
+}
+
+async function removeDeletedReactionsFromSearch(reactionIds) {
+	const indexName = readEnv(PUBLIC_ALGOLIA_REACTIONS_INDEX, 'PUBLIC_ALGOLIA_REACTIONS_INDEX');
+	await removeSearchObjects(indexName, reactionIds, 'Failed to remove deleted reactions from search index:');
+}
+
+async function removeDeletedMomentFromSearch(momentId) {
+	const indexName = readEnv(PUBLIC_ALGOLIA_MOMENTS_INDEX, 'PUBLIC_ALGOLIA_MOMENTS_INDEX');
+	await removeSearchObjects(indexName, [momentId], 'Failed to remove deleted moment from search index:');
 }
 
 export const POST = async ({ request }) => {
@@ -89,6 +102,10 @@ export const POST = async ({ request }) => {
 
 		if (!result.ok) {
 			return json({ error: result.error }, { status: result.status });
+		}
+
+		if (result.deletedMomentId) {
+			await removeDeletedMomentFromSearch(result.deletedMomentId);
 		}
 
 		return json({ success: true });
