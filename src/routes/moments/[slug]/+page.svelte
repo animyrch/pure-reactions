@@ -11,7 +11,7 @@ const page = pageStore();
   import { handlePrivateRoute } from '#lib/helpers/routing.js';
   import { currentUser } from '#lib/stores/user.js';
   import { deleteOwnedContent } from '#lib/helpers/deleteOwnedContent.js';
-  import { canDeleteOwnedEmptyMoment } from '#lib/helpers/moments.js';
+  import { canDeleteOwnedEmptyMoment, momentDeleteConfirmText } from '#lib/helpers/moments.js';
   import {
     buildMomentReactionPath,
     getMoment,
@@ -299,7 +299,7 @@ const page = pageStore();
   >
     <h2 id="delete-moment-title" class="text-lg font-semibold">Delete this moment?</h2>
     <p class="mt-3 text-sm text-text-muted">
-      {moment?.title || 'This moment'} will be removed. This cannot be undone.
+      {momentDeleteConfirmText(moment?.title)}
     </p>
     {#if deleteError}
       <p class="mt-3 text-sm text-red-300">{deleteError}</p>

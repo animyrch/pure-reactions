@@ -247,7 +247,7 @@ Ensure these are set in your Netlify dashboard:
 - `STATS_API_TOKEN` (server-side only) — bearer token for `GET /api/admin/stats`, at least 32 random bytes
 - `STATS_EXCLUDED_UIDS` (server-side only) — comma-separated UIDs left out of those counts
 - `STATS_ADMIN_UIDS` (server-side only, optional) — Firebase UIDs allowed to call `GET /api/admin/stats` with an ID token
-- `WORK_GITHUB_TOKEN` (server-side only, optional) — GitHub token for the work overview. A public repository can be read without it
+- `WORK_GITHUB_TOKEN` (server-side only, optional) — GitHub token for the work overview. Set it in each deployment. Without it, GitHub counts those reads against the anonymous quota, so a warm server reuses a successful overview for ten minutes. With a token, it reuses one for one minute. A private repository is not returned
 - `WORK_GITHUB_REPOSITORY` (server-side only, optional) — `owner/name` for that overview. Defaults to `animyrch/pure-reactions`
 - `WORK_PREVIEW_SITE` (server-side only, optional) — Netlify site slug used in preview links. Defaults to `pure-reactions`
 

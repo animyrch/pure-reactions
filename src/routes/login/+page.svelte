@@ -1,5 +1,6 @@
 
 <script>
+  import { onMount } from 'svelte';
   import { PUBLIC_FIREBASE_USE_EMULATORS } from '$app/env/public';
   export let data;
 
@@ -15,6 +16,11 @@
   let backendMissingRequirements = [];
   let backendFallbackMessage = '';
   let isSubmitting = false;
+  let formReady = false;
+
+  onMount(() => {
+    formReady = true;
+  });
   const isUsingFirebaseEmulators = PUBLIC_FIREBASE_USE_EMULATORS === 'true';
 
   const passwordRules = [
@@ -239,7 +245,7 @@
       <button
         type="submit"
         class="inline-flex w-full items-center justify-center gap-2 bg-gray-900 text-white p-3 rounded-sm disabled:cursor-wait disabled:opacity-80"
-        disabled={isSubmitting}
+        disabled={!formReady || isSubmitting}
       >
         {#if isSubmitting}
           <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true"></span>
@@ -325,7 +331,7 @@
       <button
         type="submit"
         class={`inline-flex w-full items-center justify-center gap-2 bg-pink-700 text-white p-3 rounded-sm disabled:opacity-70 ${isSubmitting ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'}`}
-        disabled={!canSubmitSignUp || isSubmitting}
+        disabled={!formReady || !canSubmitSignUp || isSubmitting}
       >
         {#if isSubmitting}
           <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true"></span>

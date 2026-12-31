@@ -17,7 +17,7 @@
 		selectUserMomentReactions,
 		withoutMomentReactions
 	} from '#lib/helpers/userMomentReactions.js';
-	import { canOfferEmptyMomentDelete } from '#lib/helpers/moments.js';
+	import { canOfferEmptyMomentDelete, momentDeleteConfirmText } from '#lib/helpers/moments.js';
 	import { showToast } from '#lib/stores/toast.js';
 	import { TOASTS } from '#lib/constants/toasts.js';
 	import { pageStore } from "#lib/helpers/pageStore.js";
@@ -294,6 +294,8 @@ const page = pageStore();
 		<p class="mt-3 text-sm text-text-muted">
 			{#if pendingKind === 'playlist'}
 				{itemTitle(pendingDelete)} and the reactions in it will be removed. This cannot be undone.
+			{:else if pendingKind === 'moment'}
+				{momentDeleteConfirmText(itemTitle(pendingDelete))}
 			{:else}
 				{itemTitle(pendingDelete)} will be removed. This cannot be undone.
 			{/if}

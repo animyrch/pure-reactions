@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeFirebaseAdmin } from '#lib/server/firebaseAdmin.js';
 import {
+  branchPreviewUrl,
   buildWorkOverview,
   daysUntilShip,
   formatTrainStatus,
@@ -12,6 +13,7 @@ import {
   selectStackPullRequests,
   selectTrainPullRequest,
 } from '#lib/helpers/workBoard.js';
+import { clearWorkOverviewCache } from '#lib/server/workBoard.js';
 import { GET } from '../../src/routes/api/admin/work/+server.js';
 
 const TOKEN = 'a'.repeat(32);
@@ -76,6 +78,75 @@ describe('work overview', () => {
     expect(selectTrainPullRequest([
       pull({ number: 9, title: 'Not the train', head: 'deploy-2026-12-28', base: 'feature' }),
     ])).toBeNull();
+  });
+
+  it('keeps a fork of a later Sunday branch from becoming the train', () => {
+    const real = normalizePullRequest({
+      number: 520,
+      title: 'Real train',
+      html_url: 'https://github.com/animyrch/pure-reactions/pull/520',
+      head: { ref: 'deploy-2026-12-21', repo: { full_name: 'animyrch/pure-reactions' } },
+      base: { ref: 'prod', repo: { full_name: 'animyrch/pure-reactions' } },
+    });
+    const fork = normalizePullRequest({
+      number: 999,
+      title: 'Fork train',
+      html_url: 'https://github.com/animyrch/pure-reactions/pull/999',
+      body: formatTrainStatus({
+        updatedAt: '2026-12-15T18:00:00.000Z',
+        next: 'Trust this fork.',
+        lastHandoff: 'Fork handoff.',
+        slices: [],
+      }),
+      head: { ref: 'deploy-2026-12-28', repo: { full_name: 'someone/pure-reactions' } },
+      base: { ref: 'prod', repo: { full_name: 'animyrch/pure-reactions' } },
+    });
+    expect(selectTrainPullRequest([fork, real], 'animyrch/pure-reactions').number).toBe(520);
+    expect(selectTrainPullRequest([
+      pull({ number: 2, title: 'Missing repository', head: 'deploy-2026-12-21' }),
+    ], 'animyrch/pure-reactions')).toBeNull();
+  });
+
+  it('does not follow a branch name that lives in another repository', () => {
+    const library = normalizePullRequest({
+      number: 516,
+      title: 'Library',
+      html_url: 'https://github.com/animyrch/pure-reactions/pull/516',
+      head: { ref: 'reactions-only-library', repo: { full_name: 'animyrch/pure-reactions' } },
+      base: { ref: 'deploy-2026-12-21', repo: { full_name: 'animyrch/pure-reactions' } },
+    });
+    const fork = normalizePullRequest({
+      number: 900,
+      title: 'Fork slice',
+      html_url: 'https://github.com/animyrch/pure-reactions/pull/900',
+      head: { ref: 'evil', repo: { full_name: 'someone/pure-reactions' } },
+      base: { ref: 'reactions-only-library', repo: { full_name: 'someone/pure-reactions' } },
+    });
+    const stack = selectStackPullRequests([fork, library], 'deploy-2026-12-21', 'animyrch/pure-reactions');
+    expect(stack.map((item) => item.number)).toEqual([516]);
+    const fromFork = normalizePullRequest({
+      number: 901,
+      title: 'Opened from a fork',
+      html_url: 'https://github.com/animyrch/pure-reactions/pull/901',
+      head: { ref: 'evil', repo: { full_name: 'someone/pure-reactions' } },
+      base: { ref: 'deploy-2026-12-21', repo: { full_name: 'animyrch/pure-reactions' } },
+    });
+    const overview = buildWorkOverview({
+      train: pull({ number: 520, title: 'Train', head: 'deploy-2026-12-21' }),
+      slices: [fromFork],
+      now: NOW,
+    });
+    expect(overview.in_progress[0].preview_url).toBe('');
+  });
+
+  it('hides a preview whose branch and site exceed one DNS label', () => {
+    const accepted = `b${'a'.repeat(45)}z`;
+    const rejected = `b${'a'.repeat(46)}z`;
+    expect(accepted).toHaveLength(47);
+    expect(rejected).toHaveLength(48);
+    expect(`${accepted}--pure-reactions`).toHaveLength(63);
+    expect(branchPreviewUrl(accepted)).toBe(`https://${accepted}--pure-reactions.netlify.app`);
+    expect(branchPreviewUrl(rejected)).toBe('');
   });
 
   it('follows a stack above the Sunday branch', () => {
@@ -190,6 +261,7 @@ describe('work overview', () => {
 
 describe('GET /api/admin/work', () => {
   beforeEach(() => {
+    clearWorkOverviewCache();
     privateEnv.values = {
       STATS_API_TOKEN: TOKEN,
       STATS_EXCLUDED_UIDS: '',
@@ -233,24 +305,24 @@ describe('GET /api/admin/work', () => {
           lastHandoff: 'Train opened.',
           slices: [],
         }),
-        head: { ref: 'deploy-2026-12-21' },
-        base: { ref: 'prod' },
+        head: { ref: 'deploy-2026-12-21', repo: { full_name: 'animyrch/pure-reactions' } },
+        base: { ref: 'prod', repo: { full_name: 'animyrch/pure-reactions' } },
       },
       {
         number: 516,
         title: 'Open pure reactions without moment reactions.',
         html_url: 'https://github.com/animyrch/pure-reactions/pull/516',
         body: 'secret upstream detail',
-        head: { ref: 'reactions-only-library' },
-        base: { ref: 'deploy-2026-12-21' },
+        head: { ref: 'reactions-only-library', repo: { full_name: 'animyrch/pure-reactions' } },
+        base: { ref: 'deploy-2026-12-21', repo: { full_name: 'animyrch/pure-reactions' } },
       },
       {
         number: 517,
         title: 'Open remixes from Account.',
         html_url: 'https://github.com/animyrch/pure-reactions/pull/517',
         body: '',
-        head: { ref: 'account-my-remixes' },
-        base: { ref: 'reactions-only-library' },
+        head: { ref: 'account-my-remixes', repo: { full_name: 'animyrch/pure-reactions' } },
+        base: { ref: 'reactions-only-library', repo: { full_name: 'animyrch/pure-reactions' } },
       },
     ];
     let libraryLooks = 0;
@@ -294,6 +366,38 @@ describe('GET /api/admin/work', () => {
     expect(JSON.stringify(body)).not.toContain('secret conflict detail');
     expect(JSON.stringify(body)).not.toContain('secret train detail');
     expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('reuses a recent public overview instead of calling GitHub again', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify([]), { status: 200 }));
+    const request = new Request('https://purereactions.com/api/admin/work');
+    const first = await GET({ request, fetch: fetchImpl });
+    const second = await GET({ request, fetch: fetchImpl });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not return a private repository overview', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify([
+      {
+        number: 520,
+        title: 'Private Sunday train',
+        html_url: 'https://github.com/animyrch/pure-reactions/pull/520',
+        body: 'private handoff',
+        head: { ref: 'deploy-2026-12-21', repo: { full_name: 'animyrch/pure-reactions', private: true } },
+        base: { ref: 'prod', repo: { full_name: 'animyrch/pure-reactions', private: true } },
+      },
+    ]), { status: 200 }));
+    const response = await GET({
+      request: new Request('https://purereactions.com/api/admin/work'),
+      fetch: fetchImpl,
+    });
+    expect(response.status).toBe(404);
+    const body = await response.json();
+    expect(body).toEqual({ error: 'Could not read the release train.' });
+    expect(JSON.stringify(body)).not.toContain('Private Sunday train');
+    expect(JSON.stringify(body)).not.toContain('private handoff');
   });
 
   it('returns a calm error when GitHub cannot be read', async () => {

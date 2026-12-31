@@ -364,7 +364,7 @@ test('a signed-in user can delete a moment they created when it has no moment re
 	await emptyCard.getByRole('button', { name: `Delete moment: ${emptyTitle}` }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('heading', { name: 'Delete this moment?' })).toBeVisible();
-	await expect(dialog.getByText(`${emptyTitle} will be removed.`)).toBeVisible();
+	await expect(dialog.getByText(`${emptyTitle} will be removed, along with your unpublished reactions on it.`)).toBeVisible();
 	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.getByText('Moment deleted.')).toBeVisible();
 	await expect(page.getByRole('heading', { name: emptyTitle })).toHaveCount(0);
@@ -418,6 +418,7 @@ test('the owner can delete an empty moment from its page, including their unpubl
 	await page.getByRole('button', { name: `Delete moment: ${momentTitle}` }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('heading', { name: 'Delete this moment?' })).toBeVisible();
+	await expect(dialog.getByText(`${momentTitle} will be removed, along with your unpublished reactions on it.`)).toBeVisible();
 	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.getByText('Moment deleted.')).toBeVisible();
 	await expect(page).toHaveURL(/\/moments$/, { timeout: 15000 });

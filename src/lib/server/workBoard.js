@@ -69,7 +69,7 @@ async function applyConflictState({ pulls, fetchImpl, headers, repository }) {
   return pulls.map((pull) => ({ ...pull, conflicts: states.get(pull.number) === 'dirty' }));
 }
 
-export async function loadWorkOverview({ fetchImpl = fetch, now = new Date() } = {}) {
+async function readWorkOverview({ fetchImpl = fetch, now = new Date() } = {}) {
   const repository = resolveWorkRepository(readEnv(WORK_GITHUB_REPOSITORY, 'WORK_GITHUB_REPOSITORY'));
   const site = resolvePreviewSite(readEnv(WORK_PREVIEW_SITE, 'WORK_PREVIEW_SITE'));
   if (!repository || !site) return { ok: false, overview: null };
@@ -85,8 +85,16 @@ export async function loadWorkOverview({ fetchImpl = fetch, now = new Date() } =
   const openPulls = await fetchOpenPulls({ fetchImpl, headers, repository });
   if (!openPulls.ok) return { ok: false, overview: null };
   const pulls = openPulls.pulls.map(normalizePullRequest).filter((pull) => pull.number);
-  const selectedTrain = selectTrainPullRequest(pulls.filter((pull) => pull.base === 'prod'));
-  const selectedSlices = selectedTrain?.head ? selectStackPullRequests(pulls, selectedTrain.head) : [];
+  if (pulls.some((pull) => pull.basePrivate)) {
+    return { ok: false, status: 404, overview: null };
+  }
+  const selectedTrain = selectTrainPullRequest(
+    pulls.filter((pull) => pull.base === 'prod'),
+    repository,
+  );
+  const selectedSlices = selectedTrain?.head
+    ? selectStackPullRequests(pulls, selectedTrain.head, selectedTrain.headRepo || repository)
+    : [];
   const detailed = await applyConflictState({
     pulls: [selectedTrain, ...selectedSlices].filter((pull) => pull?.number),
     fetchImpl,
@@ -99,6 +107,49 @@ export async function loadWorkOverview({ fetchImpl = fetch, now = new Date() } =
 
   return {
     ok: true,
-    overview: buildWorkOverview({ train, slices, now, site, repository }),
+    overview: {
+      ...buildWorkOverview({ train, slices, now, site, repository }),
+      generated_at: new Date().toISOString(),
+    },
   };
+}
+
+const overviewCache = new Map();
+const overviewLoads = new Map();
+const ANONYMOUS_CACHE_MS = 10 * 60 * 1000;
+const TOKEN_CACHE_MS = 60 * 1000;
+
+export function clearWorkOverviewCache() {
+  overviewCache.clear();
+  overviewLoads.clear();
+}
+
+export async function loadWorkOverview({ fetchImpl = fetch, now = new Date() } = {}) {
+  const repository = resolveWorkRepository(readEnv(WORK_GITHUB_REPOSITORY, 'WORK_GITHUB_REPOSITORY'));
+  const site = resolvePreviewSite(readEnv(WORK_PREVIEW_SITE, 'WORK_PREVIEW_SITE'));
+  if (!repository || !site) return { ok: false, overview: null };
+
+  const token = readEnv(WORK_GITHUB_TOKEN, 'WORK_GITHUB_TOKEN');
+  const key = `${repository}|${site}|${token ? 'token' : 'anon'}`;
+  const cached = overviewCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const pending = overviewLoads.get(key);
+  if (pending) return pending;
+
+  const load = readWorkOverview({ fetchImpl, now })
+    .then((value) => {
+      if (value.ok) {
+        overviewCache.set(key, {
+          expiresAt: Date.now() + (token ? TOKEN_CACHE_MS : ANONYMOUS_CACHE_MS),
+          value,
+        });
+      }
+      return value;
+    })
+    .finally(() => {
+      overviewLoads.delete(key);
+    });
+  overviewLoads.set(key, load);
+  return load;
 }

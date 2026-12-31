@@ -1,3 +1,8 @@
+export const momentDeleteConfirmText = (title) => {
+  const name = typeof title === 'string' && title.trim() ? title.trim() : 'This moment';
+  return `${name} will be removed, along with your unpublished reactions on it. This cannot be undone.`;
+};
+
 export const slugifyMomentTitle = (value) =>
   (value || '')
     .toString()

@@ -91,7 +91,11 @@ export function branchPreviewUrl(branch, site = DEFAULT_SITE, path = '') {
   const slug = resolvePreviewSite(site);
   const ref = branchHost(branch);
   if (!slug || !ref) return '';
-  return `https://${ref}--${slug}.netlify.app${previewPath(path)}`;
+  // Netlify puts the branch and the site in one DNS label: branch--site.
+  // A label longer than 63 characters cannot resolve, so the link stays hidden.
+  const label = `${ref}--${slug}`;
+  if (label.length > 63) return '';
+  return `https://${label}.netlify.app${previewPath(path)}`;
 }
 
 function githubPullUrl(repository, number) {
@@ -151,6 +155,12 @@ export function formatTrainStatus(status) {
   return `${STATUS_START}\n${JSON.stringify(parsed, null, 2)}\n-->`;
 }
 
+function repositoryFullName(repo) {
+  if (!repo || typeof repo !== 'object') return '';
+  const name = typeof repo.full_name === 'string' ? repo.full_name.trim() : '';
+  return REPOSITORY_PATTERN.test(name) ? name : '';
+}
+
 export function normalizePullRequest(pull) {
   const number = Number(pull?.number);
   const head = typeof pull?.head?.ref === 'string' ? pull.head.ref : typeof pull?.head === 'string' ? pull.head : '';
@@ -163,23 +173,46 @@ export function normalizePullRequest(pull) {
     body: typeof pull?.body === 'string' ? pull.body : '',
     head: cap(head, 200),
     base: cap(base, 200),
+    headRepo: repositoryFullName(pull?.head?.repo),
+    baseRepo: repositoryFullName(pull?.base?.repo),
+    basePrivate: pull?.base?.repo?.private === true,
     conflicts: pull?.mergeable_state === 'dirty' || pull?.conflicts === true,
   };
 }
 
-export function selectStackPullRequests(pulls, trainBranch) {
+function branchKey(repository, ref) {
+  if (!ref) return '';
+  return repository ? `${repository}:${ref}` : ref;
+}
+
+function previewHead(pull) {
+  if (!pull?.head) return '';
+  if (pull.headRepo && pull.baseRepo && pull.headRepo !== pull.baseRepo) return '';
+  return pull.head;
+}
+
+export function selectStackPullRequests(pulls, trainBranch, repository = '') {
   if (!trainBranch) return [];
+  const repo = typeof repository === 'string' ? repository : '';
+  const keyFor = (branchRepo, ref) => {
+    if (!ref) return '';
+    if (branchRepo) return branchKey(branchRepo, ref);
+    return repo ? '' : ref;
+  };
+  const trainKey = repo ? branchKey(repo, trainBranch) : trainBranch;
   const included = [];
-  const heads = new Set([trainBranch]);
-  const remaining = (pulls || []).filter((pull) => pull?.number && pull.head !== trainBranch);
+  const heads = new Set([trainKey]);
+  const remaining = (pulls || []).filter((pull) => pull?.number && keyFor(pull.headRepo, pull.head) !== trainKey);
   let grew = true;
   while (grew) {
     grew = false;
     for (let index = 0; index < remaining.length; index += 1) {
       const pull = remaining[index];
-      if (!heads.has(pull.base) || heads.has(pull.head)) continue;
+      const baseKey = keyFor(pull.baseRepo, pull.base);
+      const headKey = keyFor(pull.headRepo, pull.head);
+      if (!baseKey || !headKey || !heads.has(baseKey) || heads.has(headKey)) continue;
       included.push(pull);
-      heads.add(pull.head);
+      heads.add(headKey);
       remaining.splice(index, 1);
       index -= 1;
       grew = true;
@@ -188,10 +221,12 @@ export function selectStackPullRequests(pulls, trainBranch) {
   return included;
 }
 
-export function selectTrainPullRequest(pulls) {
+export function selectTrainPullRequest(pulls, repository = '') {
+  const repo = typeof repository === 'string' ? repository : '';
   const trains = [];
   for (const pull of pulls || []) {
     if (pull?.base !== 'prod') continue;
+    if (repo && (pull.headRepo !== repo || pull.baseRepo !== repo)) continue;
     const match = TRAIN_BRANCH_PATTERN.exec(pull?.head || '');
     const ship = match ? parseShipDate(match[1]) : null;
     if (!ship || !pull?.number) continue;
@@ -209,7 +244,7 @@ function sliceRow(slice, mark, site) {
     number: slice.number,
     title: slice.title || mark?.title || `Pull request #${slice.number}`,
     url: slice.url,
-    preview_url: branchPreviewUrl(slice.head, site, mark?.path),
+    preview_url: branchPreviewUrl(previewHead(slice), site, mark?.path),
     base: slice.base || '',
     note: mark?.note || '',
     conflicts: slice.conflicts === true,
@@ -274,7 +309,7 @@ export function buildWorkOverview({
       number: train.number,
       title: train.title || train.head,
       url: train.url || githubPullUrl(repo, train.number),
-      preview_url: branchPreviewUrl(train.head, previewSite),
+      preview_url: branchPreviewUrl(previewHead(train), previewSite),
       on_train: onTrain,
       conflicts: train.conflicts === true,
     }

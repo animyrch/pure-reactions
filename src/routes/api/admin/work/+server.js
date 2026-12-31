@@ -15,8 +15,11 @@ export const GET = async ({ request, fetch }) => {
 
   const loaded = await loadWorkOverview({ fetchImpl: fetch, now: new Date() });
   if (!loaded.ok) {
-    return json({ error: 'Could not read the release train.' }, { status: 502, headers: NO_STORE });
+    return json(
+      { error: 'Could not read the release train.' },
+      { status: loaded.status === 404 ? 404 : 502, headers: NO_STORE },
+    );
   }
 
-  return json({ ...loaded.overview, generated_at: new Date().toISOString() }, { headers: NO_STORE });
+  return json(loaded.overview, { headers: NO_STORE });
 };

@@ -1,4 +1,13 @@
+import { momentGuardCollectionName } from '#lib/helpers/momentAttachment.js';
+
 const DEFAULT_BATCH_LIMIT = 450;
+
+class OwnedDeleteRefusal extends Error {
+	constructor(status, message) {
+		super(message);
+		this.status = status;
+	}
+}
 
 const OWNED_CONTENT_KINDS = new Set(['reaction', 'playlist', 'queue', 'moment']);
 
@@ -42,14 +51,10 @@ async function commitOps(adminDb, ops, batchLimit) {
 	}
 }
 
-async function momentReactionsForDelete(adminDb, reactionsCollection, momentId, userId) {
-	const snapshot = await adminDb
-		.collection(reactionsCollection)
-		.where('momentId', '==', momentId)
-		.get();
+function classifyMomentReactions(docs, userId) {
 	const blocking = [];
 	const ownerDrafts = [];
-	for (const reactionDoc of snapshot.docs) {
+	for (const reactionDoc of docs) {
 		const data = reactionDoc.data() || {};
 		if (data.isMomentReaction !== true) continue;
 		const published = data.isPublished === true;
@@ -58,6 +63,37 @@ async function momentReactionsForDelete(adminDb, reactionsCollection, momentId, 
 		else ownerDrafts.push(reactionDoc);
 	}
 	return { blocking, ownerDrafts };
+}
+
+async function deleteOwnedMoment(adminDb, { momentsCollection, reactionsCollection, momentId, userId }) {
+	const momentRef = adminDb.collection(momentsCollection).doc(momentId);
+	const guardCollection = momentGuardCollectionName(momentsCollection);
+	const guardRef = guardCollection ? adminDb.collection(guardCollection).doc(momentId) : null;
+	const reactionQuery = adminDb.collection(reactionsCollection).where('momentId', '==', momentId);
+
+	return adminDb.runTransaction(async (transaction) => {
+		const momentSnapshot = await transaction.get(momentRef);
+		if (!momentSnapshot.exists) {
+			throw new OwnedDeleteRefusal(404, 'Moment not found.');
+		}
+		const momentData = momentSnapshot.data() || {};
+		if (momentData.creatorId !== userId) {
+			throw new OwnedDeleteRefusal(403, 'You can only delete your own moments.');
+		}
+		if (guardRef) await transaction.get(guardRef);
+		const attached = classifyMomentReactions((await transaction.get(reactionQuery)).docs, userId);
+		if (attached.blocking.length > 0) {
+			throw new OwnedDeleteRefusal(409, 'This moment still has reactions.');
+		}
+		const draftIds = [];
+		for (const draft of attached.ownerDrafts) {
+			draftIds.push(draft.id);
+			transaction.delete(draft.ref);
+		}
+		if (guardRef) transaction.delete(guardRef);
+		transaction.delete(momentRef);
+		return draftIds;
+	});
 }
 
 async function recountMoments(adminDb, reactionsCollection, momentsCollection, momentIds) {
@@ -214,33 +250,20 @@ export async function deleteOwnedContent({
 		}
 		ops.push({ type: 'delete', ref: queueRef });
 	} else if (contentKind === 'moment') {
-		const momentRef = adminDb.collection(momentsCollection).doc(contentId);
-		const momentSnapshot = await momentRef.get();
-		if (!momentSnapshot.exists) {
-			return { ok: false, status: 404, error: 'Moment not found.' };
+		try {
+			const draftIds = await deleteOwnedMoment(adminDb, {
+				momentsCollection,
+				reactionsCollection,
+				momentId: contentId,
+				userId
+			});
+			deletedReactionIds.push(...draftIds);
+		} catch (error) {
+			if (error instanceof OwnedDeleteRefusal) {
+				return { ok: false, status: error.status, error: error.message };
+			}
+			throw error;
 		}
-		const momentData = momentSnapshot.data() || {};
-		if (momentData.creatorId !== userId) {
-			return { ok: false, status: 403, error: 'You can only delete your own moments.' };
-		}
-		const attached = await momentReactionsForDelete(
-			adminDb,
-			reactionsCollection,
-			contentId,
-			userId
-		);
-		if (attached.blocking.length > 0) {
-			return {
-				ok: false,
-				status: 409,
-				error: 'This moment still has reactions.'
-			};
-		}
-		for (const draft of attached.ownerDrafts) {
-			deletedReactionIds.push(draft.id);
-			ops.push({ type: 'delete', ref: draft.ref });
-		}
-		ops.push({ type: 'delete', ref: momentRef });
 	} else if (contentKind === 'playlist') {
 		const playlistRef = adminDb.collection(playlistsCollection).doc(contentId);
 		const playlistSnapshot = await playlistRef.get();

@@ -89,7 +89,7 @@ One production deploy each Sunday. Cut `deploy-YYYY-MM-DD` from current `prod`. 
 - Open one pull request from that branch into `prod` and leave it open all week. GitHub needs at least one commit that is not already on `prod` before that pull request can exist. The opening commit is this procedure when the branch is still identical to `prod`.
 - Feature work targets the Sunday branch, or the previous slice in a stack. Dependency pull requests target the Sunday branch too. Do not open those pull requests against `prod`.
 - A big ticket is a parent issue. Each slice is its own branch and pull request, and each slice can be tested on its own Netlify preview. The bottom pull request targets the Sunday branch. The next one targets the branch under it.
-- Merge a slice into the Sunday branch only after the user confirms that preview. Squash-merge so history stays linear. Then retarget the next pull request onto the Sunday branch.
+- Merge a slice into the Sunday branch only after the user confirms that preview. Squash-merge so history stays linear. Then rebase the next slice onto the Sunday branch: `git rebase --onto <Sunday branch> <old parent tip> <child>`. Push that child with `--force-with-lease`, and check its preview again before merging it. Retargeting alone leaves the old parent commits in the child and can conflict on lines both slices changed.
 - Leave the Sunday pull request open until Sunday. Merge it only after the user has checked its preview. That merge is the production deploy. If nothing is confirmed, close the train and skip the week.
 - Graphite is not installed, and the prod ruleset blocks it. Stack pull requests with GitHub bases.
 
@@ -127,7 +127,7 @@ Priority:
 4. The next unblocked slice of the active ticket. `Mandatory` before `enhancement`, before `nice to have`.
 5. A pipeline change only after the same snag happens twice.
 
-`/admin` is the overview. It reads this block and the open pull requests. It stores nothing of its own. The train is already public, so the page does not use the stats admin allowlist. When GitHub reports `mergeable_state` `dirty`, the page says that pull request has conflicts. A blocked review or a failing check is not a conflict.
+`/admin` is the overview. It reads this block and the open pull requests. It stores nothing of its own. A warm server reuses the last successful GitHub read for ten minutes when `WORK_GITHUB_TOKEN` is unset, and for one minute when it is set. The train is already public, so the page does not use the stats admin allowlist. A private `WORK_GITHUB_REPOSITORY` is refused. When GitHub reports `mergeable_state` `dirty`, the page says that pull request has conflicts. A blocked review or a failing check is not a conflict.
 ## Reaction Pipeline
 - Recording flow (`routes/backend/+page.svelte`) streams YouTube via IFrame API, logs state/volume/playback maps to Firestore using `updateFirebaseDocument`.
 - Timelines accept legacy object maps and new array formats; helpers in `lib/helpers/reaction.js` auto-detect both—preserve compatibility when writing data.
