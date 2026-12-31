@@ -127,7 +127,6 @@
   ],
   "unmappedRoutes": [
     "about",
-    "admin",
     "batch-edit",
     "copyright",
     "creator",

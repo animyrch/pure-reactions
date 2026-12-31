@@ -655,6 +655,7 @@ const docRef = await addDoc(collection(db, 'reactions'), {
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 1.40 | 2026-12-31 | The Sunday train overview is no longer in the app. `/admin` and `GET /api/admin/work` are removed, and the `admin-work` allowance is no longer written |
 | 1.39 | 2026-12-31 | `GET /api/admin/work` refuses a private repository. A warm server reuses the last successful read for ten minutes without `WORK_GITHUB_TOKEN`, and for one minute with it. A preview label longer than 63 characters is omitted. The Sunday train head has to belong to the configured repository |
 | 1.38 | 2026-12-31 | `momentGuards` (same suffix as `moments`) stores `revision`. A verified user increments it when creating or publishing a moment reaction. Moment deletion reads that document, the moment, and its reactions in one transaction, and deletes the owner's unpublished drafts with the moment. A moment reaction whose moment no longer exists is rejected |
 | 1.37 | 2026-12-17 | `GET /api/admin/work` adds `conflicts` on the train and on each open slice. It is true only when GitHub reports `mergeable_state` `dirty`. The route still stores nothing |

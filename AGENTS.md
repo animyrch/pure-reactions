@@ -100,22 +100,7 @@ Before handing a slice to the user:
 - Send the pull request link, the preview link, what you tested, the short steps, and the one decision you need.
 - The preview link is the branch deploy: `https://<branch>--pure-reactions.netlify.app`. Deploy-preview hosts are not published on this site.
 
-Keep the Sunday pull request body current. End it with this block and update the block at every handoff. `/admin` reads it.
-
-```html
-<!-- train-status
-{
-  "updatedAt": "2026-12-15T18:00:00.000Z",
-  "next": "One recommended action.",
-  "lastHandoff": "What was tested and what happened.",
-  "slices": [
-    { "pr": 516, "state": "in-progress", "title": "Slice title", "note": "Short test note.", "path": "/reactions" }
-  ]
-}
--->
-```
-
-`state` is `waiting`, `in-progress`, or `on-train`. `waiting` means the preview was tested and needs the user. `on-train` means the slice was merged into the Sunday branch. `path` is an optional page on that branch deploy, such as `/admin`. Notes must not contain `-->` or `--!>`.
+The Sunday train stays in GitHub and in the handoff below. It is not a page or an API in the app.
 
 At the start of a session, and after each handoff, tell the user the train, what is waiting, and one recommended next action. Wait for a go before starting the next slice.
 
@@ -127,7 +112,6 @@ Priority:
 4. The next unblocked slice of the active ticket. `Mandatory` before `enhancement`, before `nice to have`.
 5. A pipeline change only after the same snag happens twice.
 
-`/admin` is the overview. It reads this block and the open pull requests. It stores nothing of its own. A warm server reuses the last successful GitHub read for ten minutes when `WORK_GITHUB_TOKEN` is unset, and for one minute when it is set. The train is already public, so the page does not use the stats admin allowlist. A private `WORK_GITHUB_REPOSITORY` is refused. When GitHub reports `mergeable_state` `dirty`, the page says that pull request has conflicts. A blocked review or a failing check is not a conflict.
 ## Reaction Pipeline
 - Recording flow (`routes/backend/+page.svelte`) streams YouTube via IFrame API, logs state/volume/playback maps to Firestore using `updateFirebaseDocument`.
 - Timelines accept legacy object maps and new array formats; helpers in `lib/helpers/reaction.js` auto-detect both—preserve compatibility when writing data.
