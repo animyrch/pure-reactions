@@ -47,7 +47,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@firebase/rules-unit-testing": "^5.0.2",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "1.64.1",
     "@sveltejs/adapter-auto": "^8.0.0",
     "@sveltejs/adapter-netlify": "^7.0.0",
@@ -81,7 +81,7 @@
     "@svelteuidev/composables": "^0.15.7",
     "@svelteuidev/core": "^0.15.4",
     "algoliasearch": "^5.61.0",
-    "firebase": "^12.19.0",
+    "firebase": "^13.5.1",
     "flowbite": "^3.1.2",
     "flowbite-svelte": "^1.33.1",
     "instantsearch.js": "^4.121.0",
